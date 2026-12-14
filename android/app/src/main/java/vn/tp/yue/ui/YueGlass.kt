@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -217,6 +218,11 @@ object YueGlass {
         }
 
         override fun getAlpha(): Int = alphaValue
+
+        override fun getOutline(outline: Outline) {
+            outline.setRoundRect(bounds, radius)
+            outline.alpha = 0.9f
+        }
 
         override fun setColorFilter(colorFilter: ColorFilter?) {
             fillPaint.colorFilter = colorFilter
