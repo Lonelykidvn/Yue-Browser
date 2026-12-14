@@ -108,13 +108,7 @@ object YueSheets {
             orientation = LinearLayout.VERTICAL
             isClickable = true
             isFocusable = true
-            background = YueTheme.rounded(
-                cardBg,
-                24f,
-                act,
-                if (palette.isDark) palette.divider else 0,
-                if (palette.isDark) 0.8f else 0f
-            )
+            background = YueGlass.panel(act, cardBg, 24f, palette.isDark, if (palette.isDark) 0.60f else 0.74f)
             clipToOutline = true
             outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) {
@@ -186,7 +180,7 @@ object YueSheets {
         if (enabledScripts.isNotEmpty()) {
             val extBox = LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL
-                background = YueTheme.rounded(palette.pillBg, 18f, act)
+                background = YueGlass.chip(act, palette.pillBg, 18f, palette.isDark)
                 setPadding(YueTheme.dp(act, 10f), YueTheme.dp(act, 8f), YueTheme.dp(act, 10f), YueTheme.dp(act, 8f))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -331,7 +325,7 @@ object YueSheets {
         val quickStrip = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = YueTheme.rounded(palette.pillBg, 18f, act)
+            background = YueGlass.chip(act, palette.pillBg, 18f, palette.isDark)
             setPadding(YueTheme.dp(act, 4f), YueTheme.dp(act, 3f), YueTheme.dp(act, 4f), YueTheme.dp(act, 3f))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = YueTheme.dp(act, 10f)
@@ -434,7 +428,7 @@ object YueSheets {
                             val tileBox = ImageView(act).apply {
                                 scaleType = ImageView.ScaleType.CENTER
                                 setImageDrawable(YueIcons.stroke(act, t.icon, icTint, iconDp))
-                                background = YueTheme.rounded(icBg, 15f, act)
+                                background = YueTheme.rounded(palette.pillBg, 18f, act)
                             }
                             iconSlot.addView(tileBox, FrameLayout.LayoutParams(
                                 YueTheme.dp(act, boxDp),
