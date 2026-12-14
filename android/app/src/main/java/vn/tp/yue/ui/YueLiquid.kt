@@ -2,51 +2,132 @@ package vn.tp.yue.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Outline
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
+import java.util.WeakHashMap
 
 /**
- * Real liquid glass for the floating bottom bar.
+ * Real liquid glass.
  *
- * The page that sits behind the bar is re-recorded into a [RenderNode], blurred, and (Android 13+)
- * run through an AGSL shader that bends the picture near the rim and splits the colours slightly,
- * like a thick glass lens. [YueGlass.panel] is drawn on top for the tint, rim light and sheen.
+ * Whatever sits behind a glass surface (wallpaper, the web page...) is re-recorded into a
+ * [RenderNode], blurred, and (Android 13+) run through an AGSL shader that bends the picture near
+ * the rim and splits the colours slightly, like a thick glass lens. [YueGlass.panel] is drawn on
+ * top for the thin tint, rim light and sheen.
  *
  * Android 12 / 12L get blur without refraction. Older phones, low-RAM phones and battery saver
- * fall back to the plain [YueGlass.panel] look. If anything looks wrong on your phone, set
- * [ENABLED] to false and rebuild.
+ * fall back to plain [YueGlass] surfaces. If anything looks wrong on your phone, set [ENABLED]
+ * to false and rebuild.
  */
 object YueLiquid {
     const val ENABLED = true
 
+    private fun canUse(ctx: Context): Boolean =
+        ENABLED && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && YueMotion.allowBlur(ctx)
+
+    /** Floating bottom bar. */
     fun bar(host: View, ctx: Context, base: Int, radiusDp: Float, dark: Boolean): Drawable {
-        val canUse = ENABLED &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            YueMotion.allowBlur(ctx)
-        if (!canUse) {
+        if (!canUse(ctx)) {
             return YueGlass.panel(ctx, base, radiusDp, dark, if (dark) 0.80f else 0.86f)
         }
-        val overlay = YueGlass.panel(ctx, base, radiusDp, dark, if (dark) 0.30f else 0.40f)
         return LiquidBackdropDrawable(
             host = host,
-            overlay = overlay,
+            overlay = YueGlass.panel(ctx, base, radiusDp, dark, if (dark) 0.30f else 0.40f),
             radius = YueTheme.dpF(ctx, radiusDp),
             density = ctx.resources.displayMetrics.density
         )
+    }
+
+    /** Cards that sit over a wallpaper (home page). */
+    fun panel(host: View, ctx: Context, base: Int, radiusDp: Float, dark: Boolean, opacity: Float = 0.52f): Drawable {
+        if (!canUse(ctx)) return YueGlass.panel(ctx, base, radiusDp, dark, opacity)
+        return LiquidBackdropDrawable(
+            host = host,
+            overlay = YueGlass.panel(ctx, base, radiusDp, dark, opacity),
+            radius = YueTheme.dpF(ctx, radiusDp),
+            density = ctx.resources.displayMetrics.density
+        )
+    }
+
+    /** [panel] with a touch ripple (whole surface tappable). */
+    fun ripplePanel(host: View, ctx: Context, base: Int, radiusDp: Float, dark: Boolean, opacity: Float = 0.58f): Drawable {
+        val rippleColor = if (dark) 0x26FFFFFF else 0x16000000
+        val mask = YueTheme.rounded(Color.WHITE, radiusDp, ctx)
+        return RippleDrawable(
+            ColorStateList.valueOf(rippleColor),
+            panel(host, ctx, base, radiusDp, dark, opacity),
+            mask
+        )
+    }
+}
+
+/**
+ * One shared clock for every glass surface: when anything on screen redraws (scroll, page load,
+ * animation) all glass surfaces refresh together a moment later, then once more to settle. Redraws
+ * caused by the refresh itself are ignored, so an idle screen costs nothing.
+ */
+private object LiquidSync {
+    private val handler = Handler(Looper.getMainLooper())
+    private val targets = ArrayList<View>()
+    private val observers = WeakHashMap<ViewTreeObserver, Boolean>()
+    private var lastFire = 0L
+    private var pending = false
+
+    private val listener = ViewTreeObserver.OnDrawListener {
+        if (SystemClock.uptimeMillis() - lastFire < 60L) return@OnDrawListener
+        schedule()
+    }
+
+    private val settle = Runnable { fire() }
+
+    private val run = Runnable {
+        pending = false
+        fire()
+        handler.postDelayed(settle, 140L)
+    }
+
+    private fun schedule() {
+        if (pending) return
+        pending = true
+        handler.postDelayed(run, 40L)
+    }
+
+    private fun fire() {
+        lastFire = SystemClock.uptimeMillis()
+        for (i in targets.indices.reversed()) targets[i].invalidate()
+    }
+
+    fun attach(host: View) {
+        if (!targets.contains(host)) targets.add(host)
+        val vto = host.viewTreeObserver
+        if (vto.isAlive && !observers.containsKey(vto)) {
+            observers[vto] = true
+            vto.addOnDrawListener(listener)
+        }
+    }
+
+    fun detach(host: View) {
+        targets.remove(host)
     }
 }
 
@@ -63,71 +144,26 @@ private class LiquidBackdropDrawable(
     private val loc = IntArray(2)
     private val srcLoc = IntArray(2)
 
-    private var source: View? = null
+    private var sources: List<View> = emptyList()
     private var effectW = -1
     private var effectH = -1
-    private var expectOwnDraw = false
-    private var pending = false
-    private var observer: ViewTreeObserver? = null
-
-    private val settle = Runnable {
-        expectOwnDraw = true
-        host.invalidate()
-    }
-
-    private val refresh = Runnable {
-        pending = false
-        expectOwnDraw = true
-        host.invalidate()
-        // One settling redraw so the glass never stays one step behind the page.
-        host.postDelayed(settle, 120L)
-    }
-
-    private val drawListener = ViewTreeObserver.OnDrawListener {
-        if (expectOwnDraw) {
-            expectOwnDraw = false
-            return@OnDrawListener
-        }
-        if (!pending) {
-            pending = true
-            host.postDelayed(refresh, 40L)
-        }
-    }
 
     private val attachListener = object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-            registerObserver()
+            LiquidSync.attach(host)
         }
 
         override fun onViewDetachedFromWindow(v: View) {
-            unregisterObserver()
-            host.removeCallbacks(refresh)
-            host.removeCallbacks(settle)
-            pending = false
+            LiquidSync.detach(host)
         }
     }
 
     init {
         host.addOnAttachStateChangeListener(attachListener)
-        if (host.isAttachedToWindow) registerObserver()
+        if (host.isAttachedToWindow) LiquidSync.attach(host)
     }
 
-    private fun registerObserver() {
-        unregisterObserver()
-        val vto = host.viewTreeObserver
-        if (vto.isAlive) {
-            vto.addOnDrawListener(drawListener)
-            observer = vto
-        }
-    }
-
-    private fun unregisterObserver() {
-        val vto = observer
-        if (vto != null && vto.isAlive) vto.removeOnDrawListener(drawListener)
-        observer = null
-    }
-
-    override fun onBoundsChange(bounds: android.graphics.Rect) {
+    override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
         clip.reset()
         clip.addRoundRect(RectF(bounds), radius, radius, Path.Direction.CW)
@@ -144,28 +180,31 @@ private class LiquidBackdropDrawable(
             try {
                 drawBackdrop(canvas, w, h)
             } catch (_: Throwable) {
-                // Never let the glass break the toolbar; the overlay below still draws.
+                // Never let the glass break the screen; the overlay below still draws.
             }
         }
         overlay.draw(canvas)
     }
 
     private fun drawBackdrop(canvas: Canvas, w: Int, h: Int) {
-        val src = resolveSource() ?: return
-        if (!src.isAttachedToWindow || src.width <= 0 || src.height <= 0) return
+        val list = resolveSources()
+        if (list.isEmpty()) return
 
         host.getLocationInWindow(loc)
-        src.getLocationInWindow(srcLoc)
-        val dx = (loc[0] - srcLoc[0]).toFloat()
-        val dy = (loc[1] - srcLoc[1]).toFloat()
-
         if (w != effectW || h != effectH) rebuildEffect(w, h)
 
         node.setPosition(0, 0, w, h)
         val rec = node.beginRecording(w, h)
         try {
-            rec.translate(-dx, -dy)
-            src.draw(rec)
+            for (s in list) {
+                if (s.visibility != View.VISIBLE || !s.isAttachedToWindow) continue
+                if (s.width <= 0 || s.height <= 0) continue
+                s.getLocationInWindow(srcLoc)
+                val save = rec.save()
+                rec.translate((srcLoc[0] - loc[0]).toFloat(), (srcLoc[1] - loc[1]).toFloat())
+                s.draw(rec)
+                rec.restoreToCount(save)
+            }
         } finally {
             node.endRecording()
         }
@@ -192,17 +231,22 @@ private class LiquidBackdropDrawable(
         }
     }
 
-    /** The page behind the bar is the first child of the frame that holds the bar's slot. */
-    private fun resolveSource(): View? {
-        source?.let { if (it.isAttachedToWindow) return it }
+    /**
+     * What sits behind the glass: every earlier sibling (wallpaper, scrim, the web page...) of the
+     * ancestor that lives in the nearest FrameLayout with more than one child.
+     */
+    private fun resolveSources(): List<View> {
+        if (sources.isNotEmpty() && sources.all { it.isAttachedToWindow }) return sources
         var v: View = host
         while (true) {
-            val p = v.parent as? ViewGroup ?: return null
+            val p = v.parent as? ViewGroup ?: return emptyList()
             if (p is FrameLayout && p.childCount >= 2) {
-                val first = p.getChildAt(0)
-                if (first !== v) {
-                    source = first
-                    return first
+                val idx = p.indexOfChild(v)
+                if (idx > 0) {
+                    val list = ArrayList<View>(idx)
+                    for (i in 0 until idx) list.add(p.getChildAt(i))
+                    sources = list
+                    return list
                 }
             }
             v = p
