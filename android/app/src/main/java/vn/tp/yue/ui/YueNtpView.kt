@@ -188,7 +188,7 @@ class YueNtpView(
             val searchPill = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = YueTheme.ripple(context, palette.surface, 26f, palette.isDark, palette.divider, 0.75f)
+                background = YueGlass.ripplePanel(context, palette.surface, 26f, palette.isDark, 0.58f)
                 outlineProvider = object : android.view.ViewOutlineProvider() {
                     override fun getOutline(view: View, outline: android.graphics.Outline) {
                         outline.setRoundRect(0, 0, view.width, view.height, pillRadiusPx)
@@ -234,7 +234,7 @@ class YueNtpView(
         if (showShortcuts) {
             val card = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                background = YueTheme.rounded(palette.surface, 22f, context, palette.divider, 0.6f)
+                background = YueGlass.panel(context, palette.surface, 22f, palette.isDark, 0.52f)
                 elevation = YueTheme.dpF(context, if (palette.isDark) 1f else 1.5f)
                 setPadding(YueTheme.dp(context, 10f), YueTheme.dp(context, 16f), YueTheme.dp(context, 10f), YueTheme.dp(context, 4f))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -272,7 +272,7 @@ class YueNtpView(
             val telemetryCard = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = YueTheme.rounded(palette.surface, 20f, context, palette.divider, 0.6f)
+                background = YueGlass.panel(context, palette.surface, 20f, palette.isDark, 0.52f)
                 elevation = YueTheme.dpF(context, if (palette.isDark) 1f else 1.5f)
                 clipToOutline = true
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
