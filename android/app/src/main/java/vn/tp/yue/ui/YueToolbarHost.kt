@@ -253,7 +253,7 @@ class YueToolbarHost(
             val hPad = YueTheme.dp(ctx, if (floating) 8f else 6f)
             setPadding(hPad, 0, hPad, 0)
             if (floating) {
-                background = YueGlass.panel(ctx, palette.toolbarBg, 26f, palette.isDark, if (palette.isDark) 0.80f else 0.86f)
+                background = YueLiquid.bar(this, ctx, palette.toolbarBg, 26f, palette.isDark)
                 elevation = YueTheme.dpF(ctx, 10f)
             }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, YueTheme.dp(ctx, heightDp)).apply {
