@@ -1990,7 +1990,7 @@ class YueSettingsActivity : Activity() {
     private fun startCardGroup(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = YueTheme.rounded(YueTheme.settingsCard(palette), 20f, this@YueSettingsActivity)
+            background = YueGlass.panel(this@YueSettingsActivity, YueTheme.settingsCard(palette), 20f, palette.isDark, 0.62f)
             clipToOutline = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
