@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.ColorFilter
+import android.graphics.Outline
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
@@ -215,6 +216,11 @@ private class LiquidBackdropDrawable(
     }
 
     override fun getAlpha(): Int = overlay.alpha
+
+    override fun getOutline(outline: Outline) {
+        outline.setRoundRect(bounds, radius)
+        outline.alpha = 0.9f
+    }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
         overlay.colorFilter = colorFilter
