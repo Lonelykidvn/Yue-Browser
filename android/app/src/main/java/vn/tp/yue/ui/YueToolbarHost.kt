@@ -253,8 +253,7 @@ class YueToolbarHost(
             val hPad = YueTheme.dp(ctx, if (floating) 8f else 6f)
             setPadding(hPad, 0, hPad, 0)
             if (floating) {
-                val pillFill = YueTheme.withAlpha(palette.toolbarBg, if (palette.isDark) 235 else 242)
-                background = YueTheme.rounded(pillFill, 26f, ctx, palette.divider, 0.85f)
+                background = YueGlass.panel(ctx, palette.toolbarBg, 26f, palette.isDark, if (palette.isDark) 0.80f else 0.86f)
                 elevation = YueTheme.dpF(ctx, 10f)
             }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, YueTheme.dp(ctx, heightDp)).apply {
@@ -326,7 +325,11 @@ class YueToolbarHost(
         val pill = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = YueTheme.rounded(palette.pillBg, if (compact) 18f else 20f, ctx)
+            background = if (compact) {
+    YueGlass.chip(ctx, palette.pillBg, 18f, palette.isDark, 0.6f)
+} else {
+    YueTheme.rounded(palette.pillBg, 20f, ctx)
+}
             setPadding(YueTheme.dp(ctx, 6f), 0, YueTheme.dp(ctx, 4f), 0)
         }
         securityIcon = ImageView(ctx).apply {
