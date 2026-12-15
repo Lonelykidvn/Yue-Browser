@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Apply Lunar patch
+        run: git apply --whitespace=nowarn lunar.patch
 
       - name: Verify VERSION matches Git tag (when triggered by tag v*)
         if: startsWith(github.ref, 'refs/tags/v')
