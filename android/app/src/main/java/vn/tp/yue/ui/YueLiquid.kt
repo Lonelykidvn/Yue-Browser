@@ -42,6 +42,12 @@ import java.util.WeakHashMap
 object YueLiquid {
     const val ENABLED = true
 
+    // Tuning knobs (dp). Blur 0 = perfectly sharp glass; larger = frosted.
+    const val BLUR_DP = 1.5f
+    const val REFRACT_DEPTH_DP = 20f
+    const val REFRACT_STRENGTH_DP = 26f
+    const val SATURATION = 1.08f
+
     private fun canUse(ctx: Context): Boolean =
         ENABLED && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && YueMotion.allowBlur(ctx)
 
@@ -52,7 +58,7 @@ object YueLiquid {
         }
         return LiquidBackdropDrawable(
             host = host,
-            overlay = YueGlass.panel(ctx, base, radiusDp, dark, if (dark) 0.30f else 0.40f),
+            overlay = YueGlass.clearPanel(ctx, base, radiusDp, dark, if (dark) 0.12f else 0.16f),
             radius = YueTheme.dpF(ctx, radiusDp),
             density = ctx.resources.displayMetrics.density
         )
@@ -63,7 +69,7 @@ object YueLiquid {
         if (!canUse(ctx)) return YueGlass.panel(ctx, base, radiusDp, dark, opacity)
         return LiquidBackdropDrawable(
             host = host,
-            overlay = YueGlass.panel(ctx, base, radiusDp, dark, opacity),
+            overlay = YueGlass.clearPanel(ctx, base, radiusDp, dark, (opacity * 0.16f).coerceIn(0.04f, 0.14f)),
             radius = YueTheme.dpF(ctx, radiusDp),
             density = ctx.resources.displayMetrics.density
         )
@@ -222,7 +228,7 @@ private class LiquidBackdropDrawable(
     private fun rebuildEffect(w: Int, h: Int) {
         effectW = w
         effectH = h
-        val blurPx = 9f * density
+        val blurPx = (YueLiquid.BLUR_DP * density).coerceAtLeast(0.5f)
         val blur = RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             node.setRenderEffect(LiquidShader.effect(blur, w, h, radius, density))
@@ -303,6 +309,34 @@ half4 main(float2 frag) {
     float2 g = float2(
         sdRR(p + ex, hb, radius) - sdRR(p - ex, hb, radius),
         sdRR(p + ey, hb, radius) - sdRR(p - ey, hb, radius));
+    float gl = max(length(g), 0.0001);
+    float2 n = g / gl;
+    float t = clamp(-d / depth, 0.0, 1.0);
+    float bend = pow(1.0 - t, 2.5);
+    float2 off = -n * bend * strength;
+    half4 cr = content.eval(frag + off);
+    half4 cg = content.eval(frag + off * 1.15);
+    half4 cb = content.eval(frag + off * 1.3);
+    half3 col = half3(cr.r, cg.g, cb.b);
+    half a = (cr.a + cg.a + cb.a) / 3.0;
+    half l = dot(col, half3(0.299, 0.587, 0.114));
+    col = mix(half3(l), col, half(sat));
+    return half4(col, a) * half(aa);
+}
+"""
+
+    fun effect(blur: RenderEffect, w: Int, h: Int, radius: Float, density: Float): RenderEffect {
+        val rs = RuntimeShader(AGSL)
+        rs.setFloatUniform("size", w.toFloat(), h.toFloat())
+        rs.setFloatUniform("radius", radius)
+        rs.setFloatUniform("depth", YueLiquid.REFRACT_DEPTH_DP * density)
+        rs.setFloatUniform("strength", YueLiquid.REFRACT_STRENGTH_DP * density)
+        rs.setFloatUniform("sat", YueLiquid.SATURATION)
+        val refraction = RenderEffect.createRuntimeShaderEffect(rs, "content")
+        return RenderEffect.createChainEffect(refraction, blur)
+    }
+}
+, radius) - sdRR(p - ey, hb, radius));
     float gl = max(length(g), 0.0001);
     float2 n = g / gl;
     float t = clamp(-d / depth, 0.0, 1.0);
