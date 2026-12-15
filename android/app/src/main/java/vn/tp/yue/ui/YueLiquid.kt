@@ -151,6 +151,7 @@ private class LiquidBackdropDrawable(
     private val srcLoc = IntArray(2)
 
     private var sources: List<View> = emptyList()
+    private var backdropParent: ViewGroup? = null
     private var effectW = -1
     private var effectH = -1
 
@@ -202,6 +203,16 @@ private class LiquidBackdropDrawable(
         node.setPosition(0, 0, w, h)
         val rec = node.beginRecording(w, h)
         try {
+            val par = backdropParent
+            val pbg = par?.background
+            if (par != null && pbg != null && par.isAttachedToWindow) {
+                par.getLocationInWindow(srcLoc)
+                val sv = rec.save()
+                rec.translate((srcLoc[0] - loc[0]).toFloat(), (srcLoc[1] - loc[1]).toFloat())
+                pbg.setBounds(0, 0, par.width, par.height)
+                pbg.draw(rec)
+                rec.restoreToCount(sv)
+            }
             for (s in list) {
                 if (s.visibility != View.VISIBLE || !s.isAttachedToWindow) continue
                 if (s.width <= 0 || s.height <= 0) continue
@@ -251,6 +262,7 @@ private class LiquidBackdropDrawable(
                 if (idx > 0) {
                     val list = ArrayList<View>(idx)
                     for (i in 0 until idx) list.add(p.getChildAt(i))
+                    backdropParent = p
                     sources = list
                     return list
                 }
