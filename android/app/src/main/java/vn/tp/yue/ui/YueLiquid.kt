@@ -336,31 +336,3 @@ half4 main(float2 frag) {
         return RenderEffect.createChainEffect(refraction, blur)
     }
 }
-, radius) - sdRR(p - ey, hb, radius));
-    float gl = max(length(g), 0.0001);
-    float2 n = g / gl;
-    float t = clamp(-d / depth, 0.0, 1.0);
-    float bend = pow(1.0 - t, 2.5);
-    float2 off = -n * bend * strength;
-    half4 cr = content.eval(frag + off);
-    half4 cg = content.eval(frag + off * 1.15);
-    half4 cb = content.eval(frag + off * 1.3);
-    half3 col = half3(cr.r, cg.g, cb.b);
-    half a = (cr.a + cg.a + cb.a) / 3.0;
-    half l = dot(col, half3(0.299, 0.587, 0.114));
-    col = mix(half3(l), col, half(sat));
-    return half4(col, a) * half(aa);
-}
-"""
-
-    fun effect(blur: RenderEffect, w: Int, h: Int, radius: Float, density: Float): RenderEffect {
-        val rs = RuntimeShader(AGSL)
-        rs.setFloatUniform("size", w.toFloat(), h.toFloat())
-        rs.setFloatUniform("radius", radius)
-        rs.setFloatUniform("depth", 16f * density)
-        rs.setFloatUniform("strength", 20f * density)
-        rs.setFloatUniform("sat", 1.35f)
-        val refraction = RenderEffect.createRuntimeShaderEffect(rs, "content")
-        return RenderEffect.createChainEffect(refraction, blur)
-    }
-}
