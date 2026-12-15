@@ -152,31 +152,16 @@ class YueNtpView(
                 })
             } else {
                 val crest = ImageView(context).apply {
-                    scaleType = ImageView.ScaleType.CENTER
-                    setImageDrawable(YueIcons.brandEmblem(context, palette.accent, 32f))
-                    background = YueTheme.rounded(
-                        palette.surface,
-                        19f,
-                        context,
-                        YueTheme.withAlpha(palette.accent, if (palette.isDark) 75 else 50),
-                        0.9f
-                    )
-                    elevation = YueTheme.dpF(context, 3f)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageResource(R.drawable.yue_logo)
                 }
-                brandCol.addView(crest, LinearLayout.LayoutParams(YueTheme.dp(context, 56f), YueTheme.dp(context, 56f)))
+                brandCol.addView(crest, LinearLayout.LayoutParams(YueTheme.dp(context, 72f), YueTheme.dp(context, 72f)))
 
                 brandCol.addView(YueTheme.text(context, context.getString(R.string.app_name), 28f, wpPrimary, medium = true).apply {
                     letterSpacing = 0.06f
                     gravity = Gravity.CENTER
                     if (hasWallpaper) setShadowLayer(6f, 0f, 2f, 0x80000000.toInt())
-                    setPadding(0, YueTheme.dp(context, 12f), 0, YueTheme.dp(context, 2f))
-                })
-                brandCol.addView(YueTheme.text(context, context.getString(R.string.app_subtitle).uppercase(), 10.5f, wpSecondary, medium = true).apply {
-                    letterSpacing = 0.22f
-                    alpha = if (hasWallpaper) 0.92f else 0.78f
-                    gravity = Gravity.CENTER
-                    if (hasWallpaper) setShadowLayer(4f, 0f, 1f, 0x80000000.toInt())
-                    setPadding(0, 0, 0, YueTheme.dp(context, 24f))
+                    setPadding(0, YueTheme.dp(context, 12f), 0, YueTheme.dp(context, 24f))
                 })
             }
             contentCol.addView(brandCol)
