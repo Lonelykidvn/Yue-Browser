@@ -36,24 +36,53 @@ object YueGlass {
     private fun withOpacity(color: Int, opacity: Float): Int =
         YueTheme.withAlpha(color, (opacity.coerceIn(0f, 1f) * 255f).toInt())
 
+    /**
+     * Crystal-clear glass: callers keep passing their old opacities, but the fill is thinned a lot
+     * so the picture behind stays visible. Nearly opaque requests (fallback bars on phones that
+     * cannot blur) are only thinned a little so text on top of web pages stays readable.
+     */
+    private fun clear(opacity: Float): Float =
+        if (opacity >= 0.75f) opacity * 0.70f else (opacity * 0.38f).coerceAtLeast(0.10f)
+
     private fun white(alpha: Int): Int = Color.argb(alpha.coerceIn(0, 255), 255, 255, 255)
 
     private fun black(alpha: Int): Int = Color.argb(alpha.coerceIn(0, 255), 0, 0, 0)
 
     /** Large glass surface: sheet, floating bar, card. [opacity] is the fill opacity at the top-left. */
     fun panel(ctx: Context, base: Int, radiusDp: Float, dark: Boolean, opacity: Float = 0.62f): Drawable {
-        val lit = mix(base, Color.WHITE, if (dark) 0.12f else 0.40f)
+        val o = clear(opacity)
+        val lit = mix(base, Color.WHITE, if (dark) 0.10f else 0.30f)
         return GlassDrawable(
             radius = YueTheme.dpF(ctx, radiusDp),
-            rim = YueTheme.dpF(ctx, 1.4f).coerceAtLeast(1f),
-            fillTop = withOpacity(lit, opacity),
-            fillBottom = withOpacity(base, (opacity - 0.14f).coerceAtLeast(0.2f)),
-            rimBright = if (dark) white(205) else white(245),
-            rimDim = if (dark) white(34) else black(34),
-            sheenTop = if (dark) white(70) else white(150),
-            sheenFraction = 0.52f,
-            bounce = if (dark) white(46) else white(95),
-            innerGlow = if (dark) white(34) else white(80)
+            rim = YueTheme.dpF(ctx, 1.3f).coerceAtLeast(1f),
+            fillTop = withOpacity(lit, o),
+            fillBottom = withOpacity(base, o * 0.55f),
+            rimBright = if (dark) white(225) else white(250),
+            rimDim = if (dark) white(50) else black(40),
+            sheenTop = if (dark) white(34) else white(80),
+            sheenFraction = 0.34f,
+            bounce = if (dark) white(20) else white(36),
+            innerGlow = white(0)
+        )
+    }
+
+    /**
+     * Crystal-clear glass for surfaces that already show a (nearly unblurred) picture behind them:
+     * almost no tint, a crisp bright rim and a faint sheen. [tint] is the fill opacity at the top-left.
+     */
+    fun clearPanel(ctx: Context, base: Int, radiusDp: Float, dark: Boolean, tint: Float = 0.08f): Drawable {
+        val lit = mix(base, Color.WHITE, if (dark) 0.08f else 0.25f)
+        return GlassDrawable(
+            radius = YueTheme.dpF(ctx, radiusDp),
+            rim = YueTheme.dpF(ctx, 1.2f).coerceAtLeast(1f),
+            fillTop = withOpacity(lit, tint),
+            fillBottom = withOpacity(base, tint * 0.5f),
+            rimBright = if (dark) white(235) else white(255),
+            rimDim = if (dark) white(70) else black(46),
+            sheenTop = if (dark) white(20) else white(46),
+            sheenFraction = 0.22f,
+            bounce = if (dark) white(10) else white(20),
+            innerGlow = white(0)
         )
     }
 
@@ -66,18 +95,19 @@ object YueGlass {
 
     /** Small translucent tile or pill that sits on top of a glass panel. */
     fun chip(ctx: Context, base: Int, radiusDp: Float, dark: Boolean, opacity: Float = 0.55f): Drawable {
-        val lit = mix(base, Color.WHITE, if (dark) 0.10f else 0.30f)
+        val o = (opacity * 0.5f).coerceAtLeast(0.10f)
+        val lit = mix(base, Color.WHITE, if (dark) 0.08f else 0.22f)
         return GlassDrawable(
             radius = YueTheme.dpF(ctx, radiusDp),
             rim = YueTheme.dpF(ctx, 1f).coerceAtLeast(1f),
-            fillTop = withOpacity(lit, opacity),
-            fillBottom = withOpacity(base, (opacity - 0.10f).coerceAtLeast(0.2f)),
-            rimBright = if (dark) white(150) else white(210),
-            rimDim = if (dark) white(26) else black(26),
-            sheenTop = if (dark) white(46) else white(110),
-            sheenFraction = 0.5f,
-            bounce = if (dark) white(28) else white(60),
-            innerGlow = if (dark) white(20) else white(46)
+            fillTop = withOpacity(lit, o),
+            fillBottom = withOpacity(base, o * 0.6f),
+            rimBright = if (dark) white(170) else white(225),
+            rimDim = if (dark) white(34) else black(30),
+            sheenTop = if (dark) white(30) else white(70),
+            sheenFraction = 0.34f,
+            bounce = if (dark) white(16) else white(30),
+            innerGlow = white(0)
         )
     }
 
