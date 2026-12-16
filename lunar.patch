@@ -70,10 +70,10 @@ index dd0c30b..f82c345 100644
              Uri.Builder()
 diff --git a/android/app/src/main/java/vn/tp/yue/ui/YueLunar.kt b/android/app/src/main/java/vn/tp/yue/ui/YueLunar.kt
 new file mode 100644
-index 0000000..8053153
+index 0000000..4990435
 --- /dev/null
 +++ b/android/app/src/main/java/vn/tp/yue/ui/YueLunar.kt
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,142 @@
 +package vn.tp.yue.ui
 +
 +import android.content.Context
@@ -93,31 +93,60 @@ index 0000000..8053153
 +import android.graphics.drawable.RippleDrawable
 +import android.content.res.ColorStateList
 +import vn.tp.yue.R
++import vn.tp.yue.data.YuePrefsClient
 +
 +/**
 + * Lunar moon wallpaper used behind onboarding, the new-tab page and settings,
 + * plus glass surfaces that can carry an accent outline (selected state).
 + */
 +object YueLunar {
-+    @Volatile
-+    private var cached: Bitmap? = null
++    private val cache = HashMap<Int, Bitmap>()
 +
-+    private fun bitmap(ctx: Context): Bitmap? {
-+        val c = cached
-+        if (c != null && !c.isRecycled) return c
-+        val bmp = runCatching {
-+            BitmapFactory.decodeResource(ctx.applicationContext.resources, R.drawable.lunar_bg)
-+        }.getOrNull()
-+        cached = bmp
-+        return bmp
++    private fun bitmap(ctx: Context, resId: Int): Bitmap? {
++        synchronized(cache) {
++            val c = cache[resId]
++            if (c != null && !c.isRecycled) return c
++            val bmp = runCatching {
++                BitmapFactory.decodeResource(ctx.applicationContext.resources, resId)
++            }.getOrNull()
++            if (bmp != null) cache[resId] = bmp
++            return bmp
++        }
 +    }
 +
-+    /** Centre-cropped moon wallpaper under a soft dark scrim, so text on top stays readable. */
-+    fun background(ctx: Context): Drawable = MoonDrawable(bitmap(ctx))
++    /**
++     * Wallpaper per theme:
++     *  - incognito new tab        -> lunar_bg_incognito
++     *  - Light / Nguyệt Bạch      -> lunar_bg_light (porcelain wash on top)
++     *  - Mặc Lam                  -> lunar_bg_ink
++     *  - Dark / AMOLED            -> lunar_bg
++     *  - System                   -> lunar_bg when the system is dark, else lunar_bg_light
++     */
++    fun background(ctx: Context, isDark: Boolean, incognito: Boolean = false): Drawable {
++        if (incognito) return MoonDrawable(bitmap(ctx, R.drawable.lunar_bg_incognito), WASH_NONE, 0x66000000, 0x73000000)
++        val mode = YuePrefsClient.getInt(ctx, YuePrefsClient.KEY_THEME_MODE, YueTheme.MODE_SYSTEM)
++        val light = when (mode) {
++            YueTheme.MODE_LIGHT, YueTheme.MODE_TP_MIST -> true
++            YueTheme.MODE_DARK, YueTheme.MODE_AMOLED, YueTheme.MODE_TP_INK -> false
++            else -> !isDark
++        }
++        if (light) return MoonDrawable(bitmap(ctx, R.drawable.lunar_bg_light), WASH_LIGHT, 0x99F3F5F1.toInt(), 0x00000000)
++        val res = if (mode == YueTheme.MODE_TP_INK) R.drawable.lunar_bg_ink else R.drawable.lunar_bg
++        return MoonDrawable(bitmap(ctx, res), WASH_NONE, 0x4D000000, 0x73000000)
++    }
 +
-+    private class MoonDrawable(private val bmp: Bitmap?) : Drawable() {
++    private const val WASH_NONE = 0
++    private const val WASH_LIGHT = 1
++
++    /** Centre-cropped wallpaper under a soft scrim so text on top stays readable. */
++    private class MoonDrawable(
++        private val bmp: Bitmap?,
++        private val kind: Int,
++        scrimColor: Int,
++        private val shadeEnd: Int
++    ) : Drawable() {
 +        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-+        private val scrimPaint = Paint().apply { color = 0x4D000000 }
++        private val scrimPaint = Paint().apply { color = scrimColor }
 +        private val shadePaint = Paint()
 +        private val matrix = Matrix()
 +        private var lastW = -1
@@ -130,7 +159,7 @@ index 0000000..8053153
 +            if (w <= 0 || h <= 0) return
 +            val src = bmp
 +            if (src == null) {
-+                canvas.drawColor(0xFF0B0F14.toInt())
++                canvas.drawColor(if (kind == WASH_LIGHT) 0xFFF3F5F1.toInt() else 0xFF0B0F14.toInt())
 +                return
 +            }
 +            if (w != lastW || h != lastH) {
@@ -141,7 +170,7 @@ index 0000000..8053153
 +                matrix.postTranslate(b.left + (w - src.width * s) / 2f, b.top + (h - src.height * s) / 2f)
 +                shadePaint.shader = LinearGradient(
 +                    0f, b.top.toFloat(), 0f, b.bottom.toFloat(),
-+                    intArrayOf(0x00000000, 0x00000000, 0x73000000),
++                    intArrayOf(0x00000000, 0x00000000, shadeEnd),
 +                    floatArrayOf(0f, 0.45f, 1f),
 +                    Shader.TileMode.CLAMP
 +                )
@@ -188,27 +217,23 @@ index 0000000..8053153
 +    }
 +}
 diff --git a/android/app/src/main/java/vn/tp/yue/ui/YueNtpView.kt b/android/app/src/main/java/vn/tp/yue/ui/YueNtpView.kt
-index 66014b6..8088e49 100644
+index d0e2008..62cd979 100644
 --- a/android/app/src/main/java/vn/tp/yue/ui/YueNtpView.kt
 +++ b/android/app/src/main/java/vn/tp/yue/ui/YueNtpView.kt
-@@ -84,7 +84,11 @@ class YueNtpView(
+@@ -84,7 +84,7 @@ class YueNtpView(
          val showHalo = YuePrefsClient.getBool(context, YuePrefsClient.KEY_NTP_SHOW_HALO, true)
  
          if (showHalo) {
 -            background = YueTheme.lunarSkyBackground(context, palette)
-+            background = if (palette.isDark && !incognito) {
-+                YueLunar.background(context)
-+            } else {
-+                YueTheme.lunarSkyBackground(context, palette)
-+            }
++            background = YueLunar.background(context, palette.isDark, incognito)
          } else {
              setBackgroundColor(palette.bg)
          }
 diff --git a/android/app/src/main/java/vn/tp/yue/ui/YueOnboardingDialog.kt b/android/app/src/main/java/vn/tp/yue/ui/YueOnboardingDialog.kt
-index 445e67b..b81a210 100644
+index 445e67b..ad04fa8 100644
 --- a/android/app/src/main/java/vn/tp/yue/ui/YueOnboardingDialog.kt
 +++ b/android/app/src/main/java/vn/tp/yue/ui/YueOnboardingDialog.kt
-@@ -122,10 +122,14 @@ object YueOnboardingDialog {
+@@ -122,10 +122,7 @@ object YueOnboardingDialog {
          fun applyRootBackground() {
              val canvasBg = YueTheme.settingsCanvas(palette)
              val topOpaque = blendColors(canvasBg, palette.accent, if (palette.isDark) 0.14f else 0.08f)
@@ -216,18 +241,11 @@ index 445e67b..b81a210 100644
 -                GradientDrawable.Orientation.TOP_BOTTOM,
 -                intArrayOf(topOpaque, canvasBg, canvasBg)
 -            )
-+            root.background = if (palette.isDark) {
-+                YueLunar.background(act)
-+            } else {
-+                GradientDrawable(
-+                    GradientDrawable.Orientation.TOP_BOTTOM,
-+                    intArrayOf(topOpaque, canvasBg, canvasBg)
-+                )
-+            }
++            root.background = YueLunar.background(act, palette.isDark)
              watermarkIv.setImageDrawable(YueIcons.brandEmblem(act, palette.accent, 170f))
              watermarkIv.alpha = if (palette.isDark) 0.07f else 0.055f
              dialog.window?.let { win ->
-@@ -175,9 +179,9 @@ object YueOnboardingDialog {
+@@ -175,9 +172,9 @@ object YueOnboardingDialog {
              when (step) {
                  0 -> {
                      val crestBox = FrameLayout(act).apply {
@@ -240,7 +258,7 @@ index 445e67b..b81a210 100644
                          }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
                      }
                      col.addView(crestBox, LinearLayout.LayoutParams(YueTheme.dp(act, 76f), YueTheme.dp(act, 76f)).apply {
-@@ -197,7 +201,7 @@ object YueOnboardingDialog {
+@@ -197,7 +194,7 @@ object YueOnboardingDialog {
                          val card = LinearLayout(act).apply {
                              orientation = LinearLayout.HORIZONTAL
                              gravity = Gravity.CENTER_VERTICAL
@@ -249,7 +267,7 @@ index 445e67b..b81a210 100644
                              setPadding(YueTheme.dp(act, 14f), YueTheme.dp(act, 14f), YueTheme.dp(act, 14f), YueTheme.dp(act, 14f))
                          }
                          card.addView(YueIcons.iconView(act, ic, palette.accent, 21f, 40f).apply {
-@@ -228,7 +232,7 @@ object YueOnboardingDialog {
+@@ -228,7 +225,7 @@ object YueOnboardingDialog {
                      val curTheme = YuePrefsClient.getInt(act, YuePrefsClient.KEY_THEME_MODE, YueTheme.MODE_SYSTEM)
                      val themeCard = LinearLayout(act).apply {
                          orientation = LinearLayout.VERTICAL
@@ -258,7 +276,7 @@ index 445e67b..b81a210 100644
                      }
                      val themes = listOf(
                          YueTheme.MODE_SYSTEM to R.string.theme_system,
-@@ -285,13 +289,14 @@ object YueOnboardingDialog {
+@@ -285,13 +282,14 @@ object YueOnboardingDialog {
                          val pCard = LinearLayout(act).apply {
                              orientation = LinearLayout.VERTICAL
                              gravity = Gravity.CENTER_HORIZONTAL
@@ -276,7 +294,7 @@ index 445e67b..b81a210 100644
                              )
                              setPadding(YueTheme.dp(act, 8f), YueTheme.dp(act, 10f), YueTheme.dp(act, 8f), YueTheme.dp(act, 10f))
                              addView(ImageView(act).apply {
-@@ -318,7 +323,7 @@ object YueOnboardingDialog {
+@@ -318,7 +316,7 @@ object YueOnboardingDialog {
                  }
                  else -> {
                      val readyBox = FrameLayout(act).apply {
@@ -285,7 +303,7 @@ index 445e67b..b81a210 100644
                          addView(YueIcons.iconView(act, YueIcons.CHECK_CIRCLE, palette.accent, 36f),
                              FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
                      }
-@@ -332,7 +337,7 @@ object YueOnboardingDialog {
+@@ -332,7 +330,7 @@ object YueOnboardingDialog {
                      })
                      val defBtn = YueTheme.text(act, act.getString(R.string.onboard_set_default), 14f, palette.accent, medium = true).apply {
                          gravity = Gravity.CENTER
@@ -302,12 +320,12 @@ index ca0edf6..c016bad 100644
          palette = YueTheme.resolve(this, false, overrideUiMode)
          YueTheme.applySystemBars(this, palette)
          val canvasBg = YueTheme.settingsCanvas(palette)
-+        val moon = palette.isDark
++        val moon = true
  
          rootView = LinearLayout(this).apply {
              orientation = LinearLayout.VERTICAL
 -            setBackgroundColor(canvasBg)
-+            if (moon) background = YueLunar.background(this@YueSettingsActivity) else setBackgroundColor(canvasBg)
++            if (moon) background = YueLunar.background(this@YueSettingsActivity, palette.isDark) else setBackgroundColor(canvasBg)
          }
          WindowInsetsControllerCompat.applySystemInsets(rootView, applyTop = true, applyBottom = true)
  
@@ -341,6 +359,18 @@ index ca0edf6..c016bad 100644
              clipToOutline = true
              layoutParams = LinearLayout.LayoutParams(
                  LinearLayout.LayoutParams.MATCH_PARENT,
+diff --git a/android/app/src/main/java/vn/tp/yue/ui/YueTabSwitcherView.kt b/android/app/src/main/java/vn/tp/yue/ui/YueTabSwitcherView.kt
+index 52d2179..2e48e36 100644
+--- a/android/app/src/main/java/vn/tp/yue/ui/YueTabSwitcherView.kt
++++ b/android/app/src/main/java/vn/tp/yue/ui/YueTabSwitcherView.kt
+@@ -84,6 +84,7 @@ class YueTabSwitcherView(
+             setLayerGravity(1, Gravity.TOP or Gravity.END)
+             setLayerInset(1, 0, YueTheme.dp(context, 42f), YueTheme.dp(context, -22f), 0)
+         }
++        if (incognito) background = YueLunar.background(context, palette.isDark, true)
+         visibility = View.VISIBLE
+         renderHeader(tabs.size)
+         renderTabsByMode()
 diff --git a/android/app/src/main/res/drawable-nodpi/lunar_bg.webp b/android/app/src/main/res/drawable-nodpi/lunar_bg.webp
 new file mode 100644
 index 0000000000000000000000000000000000000000..a8901748210a513a6424e7c4c39172ab2774d9e0
@@ -1547,32 +1577,4 @@ z1C5`y=+x(8#5VH#<6raqYMZ8Ntz66EjV(8}_rVc3%V*i4k;~ii5y65B@!tp@RtKR5
 zx1s`7%t6zJNC?AJ$JcU^@eJR$i|z?mK%i_4b>HmRa)LyJ)rY&<?lKfcpUJg{qb1()
 zx(}&d+pETav-6@x8Y7nw-wJ*N+o6pv5At>aURv`a{<;^1Goq$b?`)V-+>M47LjdrM
 zSs$lpK!W~V6I@>L#~hii<T9Ag?_G#L+?!7K+9OY%-@A3{H_G2rz!oe0*u>`C*A$ac
-zEN2~osT#kRm~rB!9u%`NKtzdx!e&YfoT2urhR53hnF|+Fts##JKg%vG2Q(tMy4LT=
-zz~$LE1VdS}p+p6%${xrG(LYFR#9Z^lggU{i{--gj?1i&blK&Rep0Xz|{%MqZ&ijH8
-zlRAdsgq3}wTE`>8?qfCUU6!AIrHZKS>|J|o)Hf3?pu)KcgLw;*jsGaQy^8K{!ma=t
-zy_Q`eEO2Up{ZJVk{tdzHf5zv^U@hV_*RigAm!7rvKtBlopK#F+<)}R$=n<xd`-tE}
-zpYS8Yn)u~X^7Nd)S=wmGgO|8S_Z~3_<J=Oc-JliX1LX{1;^(~Gnb4~9`Yv=Lzn+M@
-z$SljE=A)5xI$y_q)ErgjJiM?H<7nN!pH_mMPvcC<u_F7#XuWb9?W~J_`Q6uKuiCZ{
-z0{359Z`n&rSz@J7^gC(NA(2AhML+%g3`<Fz`hTUVx2!8zT*qF$S1H%Lrwu8zpeaU7
-z%bdlvUL)7MByz7DQ|o~kHarkykg^{>!_u0$MiUksJN#M<jN^ald@R+#vRr=Uo24@;
-zJHh^C|4?enKrZcygk??ipRFNC<L!+4mOjmXVm^AU(66ggC@stg-+jecv0aBFqY2oG
-z7t1qo$7(f)YYs=GO3V&;yl;37ZiXONtGatw%q<ISabr#}aD3Wq${@d9hUrCmeh;;F
-zqLCxxuHVSWjm=fdv~G{Osq$7vbI6nI0EV16wG1r-;53D<BoXAMu7|^WGqRyi*T1Tt
-zbajf_>`C9B+xsdZaZ-M;-oAW<B?WW=19;qHwnZNEy_aY@Be!!Ap%-k6E6)^bb$n<k
-zgs;n~+zpq>HZ<<p5D5=NtY|YNsTogcJMVf3qU%7!%2iCZD#nv~^`D(?2%5wT+X@aB
-zFmnXLXgM#>uvx*!&AX%fq?zfl&Qq0Mng#+mM}R3c{j+Zl4Wa~EvIFlSD7xEiiNAL#
-z)iyMt>CrK(-Rz*nHy0a2nO*&7S4_KfBpb<ya^-G8`oym%W?d$ic8s9k2|cV~D*rPI
-z^TAU1>ov}z;9l6rbRbl2o$<WtJm>awy+Bt>&lTTR<Wjlh;e5;Seq*k!1|Cc_JAX^s
-z;Rjz(ETe>F9g)>Vunb*J@qrfZ4TS7VL;bT&_EM9C6&z+~cCOwRepN6|_9CHWe`7R*
-z4tm&QFs^Fd)5keQWnyte$8bOLgJl&thxQ{*ZP81u;mYK6_Dv>#?2bBMO;ag9JHIq8
-zxu(?K(7>^>h1nX6<@R|KFeU&2Y1oRligf&&i0+?0cK_~Vjnt2VSJpclH!WV6sr^Zf
-zC{lALXIE1#lrQ^1G#7NCqAT%vBGT|{a<P~UM)O9QQHYS*2azKMPD_MDwlR)8#F55z
-zuz_}PUk?U&E1XqFKGbu#BRJ(u&)SCeRC@?=3Fva+j5~1nH%isuy?*%N+`;tHPY20j
-zBroHk*WMiyQkzjF&d}f6!ZU};u?c^b+c%Sq^Yg>AcV{Wy?o@INPBo9?BR(%JgVxQ!
-z^R;=a_o}de*4pI~V(j)L={is<y%_>SiTtmYi<8O(DG5>2mRVw=ctfILvgJaJyJ-S6
-zVi|12BCVX#_v!1{&x*S5%1!GQ3vhs2VuK<Qw_PTZApkIpU+*-j*wX08Imj7wI9xNG
-zY(UYmm?E$GmDgml@uW!4wOr<);cv8KVrd+`N+}=iAx$vEQ_yPqY*>4-T3<j=AEmEF
-zW^EoUUU{6AmF`>SWtdH43vAmHQ&B|$EA#>02t;D9P2@e82^T)R2&10oH@JAio^B#(
-zzeFBF|E^$++~>@9?+2E<n~cTVX<=Z8zX2}4&n?blnV|HqFA(lfxV8_WzHtWX?c=uQ
-zY8ysxD5&Ov+W9#@BYRd~JCUVOq_4P%BOj=vJMoya0x&^_R?3$?1!->q$XE$KObpn<
-zjTtnGBVdU
+zEN2~osT#kRm~rB!9u%`NKtzdx!e&YfoT2urhR53hnF|+Fts#
