@@ -17,9 +17,9 @@ import vn.tp.yue.data.YuePrefsClient
 import java.io.File
 
 /**
- * Flagship Yue (Nguyệt) × MagicOS 11 × Tịch Phong 0ms Native New Tab Page:
+ * Flagship Lunar (Nguyệt) × MagicOS 11 × Họa Tiếu 0ms Native New Tab Page:
  * - Feather-soft Canvas Lunar Mist & Orbit Halo backdrop (0 KB PNG, <0.2ms draw)
- * - Centered Tịch Phong Lunar Crest (Crescent Moon + Flowing Wind) + refined `Yue` wordmark
+ * - Centered Họa Tiếu Lunar Crest (Crescent Moon + Flowing Wind) + refined `Lunar` wordmark
  * - Elevated 52dp MagicOS 11 Search Capsule with crisp CENTER-scaled SVG Search / QR / Mic controls
  * - Airy 4-column 52dp Squircle Quick-Access Card Grid with per-site soft pastel tints
  * - Unified MagicOS 11 2-Column Protection Telemetry Card (Brave Shields + Secure DNS)
@@ -127,7 +127,7 @@ class YueNtpView(
         topActionRow.addView(customizeBtn, LinearLayout.LayoutParams(YueTheme.dp(context, 38f), YueTheme.dp(context, 38f)))
         contentCol.addView(topActionRow)
 
-        // 1. Centered Lunar Crest + Tịch Phong Brand Header (optional)
+        // 1. Centered Lunar Crest + Họa Tiếu Brand Header (optional)
         if (showLogo) {
             val brandCol = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
