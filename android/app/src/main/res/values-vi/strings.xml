@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Yue</string>
-    <string name="app_subtitle">Phát triển bởi Tịch Phong</string>
+    <string name="app_name">Lunar</string>
+    <string name="app_subtitle">Mod bởi Họa Tiếu</string>
     <string name="omnibox_hint">Tìm kiếm hoặc nhập địa chỉ web</string>
     <string name="new_tab">Tab mới</string>
     <string name="incognito_tab">Tab ẩn danh</string>
