@@ -22,7 +22,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /**
- * Flagship About Yue screen combining Yue's MagicOS 11 x Co Phong UI tokens
+ * Flagship About Lunar screen combining Lunar's MagicOS 11 x Họa Tiếu UI tokens
  * with comprehensive version badges, OTA controls, capability breakdown,
  * device diagnostics, GitHub links, privacy pledge, and copyright card.
  */
@@ -195,7 +195,7 @@ object YueAboutPage {
         appendToCard(specsCard, palette, buildIconDetailRow(
             act, palette, YueIcons.LAYOUT,
             act.getString(R.string.settings_about_core),
-            "T\u1ecbch Phong Core \u2022 v$verName"
+            "H\u1ecda Ti\u1ebfu Core \u2022 v$verName"
         ))
         appendToCard(specsCard, palette, buildIconDetailRow(
             act, palette, YueIcons.LANGUAGE,
@@ -222,14 +222,14 @@ object YueAboutPage {
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 setOnClickListener {
                     val diag = buildString {
-                        appendLine("Yue Browser $verName ($verCode)")
+                        appendLine("Lunar Browser $verName ($verCode)")
                         appendLine("Package: ${act.packageName}")
                         appendLine("Web Engine: $webViewInfo")
                         appendLine("Platform: $abi")
                         appendLine("OS: $osInfo")
                     }
                     val cm = act.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("Yue Diagnostics", diag))
+                    cm.setPrimaryClip(ClipData.newPlainText("Lunar Diagnostics", diag))
                     Toast.makeText(act, act.getString(R.string.copied), Toast.LENGTH_SHORT).show()
                 }
             })
