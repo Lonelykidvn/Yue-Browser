@@ -24,6 +24,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.webkit.WebView
 import android.widget.FrameLayout
 import java.util.WeakHashMap
 
@@ -59,6 +60,7 @@ object YueLiquid {
         return LiquidBackdropDrawable(
             host = host,
             overlay = YueGlass.clearPanel(ctx, base, radiusDp, dark, if (dark) 0.12f else 0.16f),
+            staticGlass = YueGlass.panel(ctx, base, radiusDp, dark, if (dark) 0.80f else 0.86f),
             radius = YueTheme.dpF(ctx, radiusDp),
             density = ctx.resources.displayMetrics.density
         )
@@ -70,6 +72,7 @@ object YueLiquid {
         return LiquidBackdropDrawable(
             host = host,
             overlay = YueGlass.clearPanel(ctx, base, radiusDp, dark, (opacity * 0.16f).coerceIn(0.04f, 0.14f)),
+            staticGlass = YueGlass.panel(ctx, base, radiusDp, dark, opacity),
             radius = YueTheme.dpF(ctx, radiusDp),
             density = ctx.resources.displayMetrics.density
         )
@@ -141,6 +144,7 @@ private object LiquidSync {
 private class LiquidBackdropDrawable(
     private val host: View,
     private val overlay: Drawable,
+    private val staticGlass: Drawable,
     private val radius: Float,
     private val density: Float
 ) : Drawable() {
@@ -154,6 +158,11 @@ private class LiquidBackdropDrawable(
     private var backdropParent: ViewGroup? = null
     private var effectW = -1
     private var effectH = -1
+
+    // While a web page is behind the glass we do NOT re-record the WebView into the RenderNode
+    // (that was the cause of the flicker). Plain frosted glass is drawn instead.
+    private var webBehind = false
+    private var lastWebCheck = 0L
 
     private val attachListener = object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
@@ -177,12 +186,17 @@ private class LiquidBackdropDrawable(
         effectW = -1
         effectH = -1
         overlay.setBounds(bounds)
+        staticGlass.setBounds(bounds)
     }
 
     override fun draw(canvas: Canvas) {
         val w = bounds.width()
         val h = bounds.height()
         if (w <= 0 || h <= 0) return
+        if (canvas.isHardwareAccelerated && isWebBehind()) {
+            staticGlass.draw(canvas)
+            return
+        }
         if (canvas.isHardwareAccelerated) {
             try {
                 drawBackdrop(canvas, w, h)
@@ -248,6 +262,30 @@ private class LiquidBackdropDrawable(
         }
     }
 
+    /** True while a visible WebView sits behind this glass (a page is open, not the home page). */
+    private fun isWebBehind(): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastWebCheck < 200L) return webBehind
+        lastWebCheck = now
+        val list = resolveSources()
+        val now2 = list.any { containsLiveWeb(it, 0) }
+        if (now2 != webBehind) {
+            webBehind = now2
+            invalidateSelf()
+        }
+        return webBehind
+    }
+
+    private fun containsLiveWeb(v: View, depth: Int): Boolean {
+        if (v.visibility != View.VISIBLE) return false
+        if (v is WebView) return true
+        if (depth >= 6 || v !is ViewGroup) return false
+        for (i in 0 until v.childCount) {
+            if (containsLiveWeb(v.getChildAt(i), depth + 1)) return true
+        }
+        return false
+    }
+
     /**
      * What sits behind the glass: every earlier sibling (wallpaper, scrim, the web page...) of the
      * ancestor that lives in the nearest FrameLayout with more than one child.
@@ -273,6 +311,7 @@ private class LiquidBackdropDrawable(
 
     override fun setAlpha(alpha: Int) {
         overlay.alpha = alpha
+        staticGlass.alpha = alpha
         node.setAlpha(alpha / 255f)
         invalidateSelf()
     }
@@ -286,6 +325,7 @@ private class LiquidBackdropDrawable(
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
         overlay.colorFilter = colorFilter
+        staticGlass.colorFilter = colorFilter
         invalidateSelf()
     }
 
