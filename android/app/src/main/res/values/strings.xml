@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Yue</string>
-    <string name="app_subtitle">by Tịch Phong</string>
+    <string name="app_name">Lunar</string>
+    <string name="app_subtitle">by Họa Tiếu</string>
     <string name="omnibox_hint">Search or enter web address</string>
     <string name="new_tab">New tab</string>
     <string name="incognito_tab">Incognito tab</string>
