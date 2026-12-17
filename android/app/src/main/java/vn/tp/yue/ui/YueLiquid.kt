@@ -27,6 +27,7 @@ import android.view.ViewTreeObserver
 import android.webkit.WebView
 import android.widget.FrameLayout
 import java.util.WeakHashMap
+import kotlin.math.abs
 
 /**
  * Real liquid glass.
@@ -42,6 +43,11 @@ import java.util.WeakHashMap
  */
 object YueLiquid {
     const val ENABLED = true
+
+    // Live glass over a running web page (Android 13+). Instead of re-drawing the WebView into a
+    // second layer (which flickered), the page container itself refracts the pixels under the bar.
+    // Set to false to fall back to plain frosted glass while a page is open.
+    const val LIVE_WEB_GLASS = true
 
     // Tuning knobs (dp). Blur 0 = perfectly sharp glass; larger = frosted.
     const val BLUR_DP = 1.5f
@@ -151,6 +157,9 @@ private object LiquidSync {
     }
 }
 
+/** One glass surface at a time may own the refraction effect of a given page container. */
+private val liveOwners = WeakHashMap<View, Any>()
+
 @SuppressLint("NewApi")
 private class LiquidBackdropDrawable(
     private val host: View,
@@ -174,20 +183,37 @@ private class LiquidBackdropDrawable(
     // (that was the cause of the flicker). Plain frosted glass is drawn instead.
     private var webBehind = false
     private var lastWebCheck = 0L
+    private var webSource: View? = null
+
+    private val liveOk = YueLiquid.LIVE_WEB_GLASS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    private var liveTarget: View? = null
+    private val liveRect = FloatArray(6) { -1f }
+    private var lastLiveApply = 0L
+
+    private val preDraw = ViewTreeObserver.OnPreDrawListener {
+        if (webBehind && liveOk) syncLiveWeb(false)
+        true
+    }
 
     private val attachListener = object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
             LiquidSync.attach(host)
+            if (host.viewTreeObserver.isAlive) host.viewTreeObserver.addOnPreDrawListener(preDraw)
         }
 
         override fun onViewDetachedFromWindow(v: View) {
             LiquidSync.detach(host)
+            if (host.viewTreeObserver.isAlive) host.viewTreeObserver.removeOnPreDrawListener(preDraw)
+            releaseLiveWeb()
         }
     }
 
     init {
         host.addOnAttachStateChangeListener(attachListener)
-        if (host.isAttachedToWindow) LiquidSync.attach(host)
+        if (host.isAttachedToWindow) {
+            LiquidSync.attach(host)
+            if (host.viewTreeObserver.isAlive) host.viewTreeObserver.addOnPreDrawListener(preDraw)
+        }
     }
 
     override fun onBoundsChange(bounds: Rect) {
@@ -205,9 +231,15 @@ private class LiquidBackdropDrawable(
         val h = bounds.height()
         if (w <= 0 || h <= 0) return
         if (canvas.isHardwareAccelerated && isWebBehind()) {
-            staticGlass.draw(canvas)
+            if (liveOk && claimLive()) {
+                syncLiveWeb(true)
+                overlay.draw(canvas) // tint, rim light and sheen; the page itself does the refraction
+            } else {
+                staticGlass.draw(canvas)
+            }
             return
         }
+        if (liveTarget != null) releaseLiveWeb()
         if (canvas.isHardwareAccelerated) {
             try {
                 drawBackdrop(canvas, w, h)
@@ -279,12 +311,65 @@ private class LiquidBackdropDrawable(
         if (now - lastWebCheck < 200L) return webBehind
         lastWebCheck = now
         val list = resolveSources()
-        val now2 = list.any { containsLiveWeb(it, 0) }
+        webSource = list.firstOrNull { containsLiveWeb(it, 0) }
+        val now2 = webSource != null
         if (now2 != webBehind) {
             webBehind = now2
+            if (!now2) releaseLiveWeb()
             invalidateSelf()
         }
         return webBehind
+    }
+
+    private fun claimLive(): Boolean {
+        val t = webSource ?: return false
+        val owner = liveOwners[t]
+        if (owner != null && owner !== this) return false
+        liveOwners[t] = this
+        return true
+    }
+
+    /** Point the page container's refraction at wherever this glass currently is. */
+    private fun syncLiveWeb(force: Boolean) {
+        val t = webSource ?: return
+        if (!t.isAttachedToWindow || !host.isAttachedToWindow) return
+        if (host.visibility != View.VISIBLE || host.alpha <= 0.02f) {
+            releaseLiveWeb()
+            return
+        }
+        val b = bounds
+        if (b.width() <= 0 || b.height() <= 0 || t.width <= 0 || t.height <= 0) return
+        if (liveOwners[t] !== this) return
+        host.getLocationInWindow(loc)
+        t.getLocationInWindow(srcLoc)
+        val ox = (loc[0] - srcLoc[0] + b.left).toFloat()
+        val oy = (loc[1] - srcLoc[1] + b.top).toFloat()
+        val w = b.width().toFloat()
+        val h = b.height().toFloat()
+        val cw = t.width.toFloat()
+        val ch = t.height.toFloat()
+        val r = liveRect
+        val now = SystemClock.uptimeMillis()
+        val same = liveTarget === t && abs(r[0] - ox) < 0.5f && abs(r[1] - oy) < 0.5f &&
+            abs(r[2] - w) < 0.5f && abs(r[3] - h) < 0.5f && abs(r[4] - cw) < 0.5f && abs(r[5] - ch) < 0.5f
+        // Something else (a sheet animation) may have replaced the container's effect: re-assert now and then.
+        if (same && !(force && now - lastLiveApply > 1000L)) return
+        r[0] = ox; r[1] = oy; r[2] = w; r[3] = h; r[4] = cw; r[5] = ch
+        liveTarget = t
+        lastLiveApply = now
+        t.setRenderEffect(LiveWebShader.effect(ox, oy, w, h, cw, ch, radius, density))
+    }
+
+    private fun releaseLiveWeb() {
+        val t = liveTarget
+        if (t != null) {
+            if (liveOwners[t] === this) {
+                liveOwners.remove(t)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) t.setRenderEffect(null)
+            }
+        }
+        liveTarget = null
+        liveRect.fill(-1f)
     }
 
     private fun containsLiveWeb(v: View, depth: Int): Boolean {
@@ -397,5 +482,82 @@ half4 main(float2 frag) {
         rs.setFloatUniform("sat", YueLiquid.SATURATION)
         val refraction = RenderEffect.createRuntimeShaderEffect(rs, "content")
         return RenderEffect.createChainEffect(refraction, blur)
+    }
+}
+
+/**
+ * Refracts the page container's own pixels inside the glass rectangle (no second copy of the
+ * WebView is ever drawn). Outside the rectangle the page passes through untouched.
+ */
+@SuppressLint("NewApi")
+private object LiveWebShader {
+    private const val AGSL = """
+uniform shader content;
+uniform float2 origin;
+uniform float2 size;
+uniform float2 bounds;
+uniform float radius;
+uniform float depth;
+uniform float strength;
+uniform float sat;
+uniform float blur;
+
+float sdRR(float2 p, float2 hb, float r) {
+    float2 q = abs(p) - hb + float2(r);
+    return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - r;
+}
+
+half4 tap(float2 p) {
+    return content.eval(clamp(p, float2(0.5), bounds - float2(0.5)));
+}
+
+half4 soft(float2 p) {
+    half4 c = tap(p);
+    c += tap(p + float2(blur, blur));
+    c += tap(p + float2(-blur, blur));
+    c += tap(p + float2(blur, -blur));
+    c += tap(p + float2(-blur, -blur));
+    return c * 0.2;
+}
+
+half4 main(float2 frag) {
+    float2 hb = size * 0.5;
+    float2 p = frag - origin - hb;
+    float d = sdRR(p, hb, radius);
+    if (d > 0.5) {
+        return content.eval(frag);
+    }
+    float aa = clamp(0.5 - d, 0.0, 1.0);
+    float2 ex = float2(1.0, 0.0);
+    float2 ey = float2(0.0, 1.0);
+    float2 g = float2(
+        sdRR(p + ex, hb, radius) - sdRR(p - ex, hb, radius),
+        sdRR(p + ey, hb, radius) - sdRR(p - ey, hb, radius));
+    float gl = max(length(g), 0.0001);
+    float2 n = g / gl;
+    float t = clamp(-d / depth, 0.0, 1.0);
+    float bend = pow(1.0 - t, 2.5);
+    float2 off = -n * bend * strength;
+    half4 cr = soft(frag + off);
+    half4 cg = soft(frag + off * 1.15);
+    half4 cb = soft(frag + off * 1.3);
+    half3 col = half3(cr.r, cg.g, cb.b);
+    half l = dot(col, half3(0.299, 0.587, 0.114));
+    col = mix(half3(l), col, half(sat));
+    return mix(content.eval(frag), half4(col, 1.0), half(aa));
+}
+"""
+
+    fun effect(ox: Float, oy: Float, w: Float, h: Float, cw: Float, ch: Float, radius: Float, density: Float): RenderEffect {
+        val rs = RuntimeShader(AGSL)
+        rs.setFloatUniform("origin", ox, oy)
+        rs.setFloatUniform("size", w, h)
+        rs.setFloatUniform("bounds", cw, ch)
+        rs.setFloatUniform("radius", radius)
+        rs.setFloatUniform("depth", YueLiquid.REFRACT_DEPTH_DP * density)
+        rs.setFloatUniform("strength", YueLiquid.REFRACT_STRENGTH_DP * density)
+        rs.setFloatUniform("sat", YueLiquid.SATURATION)
+        rs.setFloatUniform("blur", YueLiquid.BLUR_DP * density)
+        return RenderEffect.createRuntimeShaderEffect(rs, "content")
     }
 }
