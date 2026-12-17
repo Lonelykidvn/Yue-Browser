@@ -78,6 +78,11 @@ object YueLiquid {
         )
     }
 
+    /** Re-sync every glass surface on each scroll step of [scroller] so refraction follows the list. */
+    fun trackScroll(scroller: View) {
+        LiquidSync.bindScroll(scroller)
+    }
+
     /** [panel] with a touch ripple (whole surface tappable). */
     fun ripplePanel(host: View, ctx: Context, base: Int, radiusDp: Float, dark: Boolean, opacity: Float = 0.58f): Drawable {
         val rippleColor = if (dark) 0x26FFFFFF else 0x16000000
@@ -124,6 +129,12 @@ private object LiquidSync {
     private fun fire() {
         lastFire = SystemClock.uptimeMillis()
         for (i in targets.indices.reversed()) targets[i].invalidate()
+    }
+
+    fun bindScroll(scroller: View) {
+        scroller.viewTreeObserver.addOnScrollChangedListener {
+            if (SystemClock.uptimeMillis() - lastFire >= 12L) fire()
+        }
     }
 
     fun attach(host: View) {
