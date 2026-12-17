@@ -179,14 +179,12 @@ class YueSettingsActivity : Activity() {
 
         rootView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(canvasBg)
         }
         WindowInsetsControllerCompat.applySystemInsets(rootView, applyTop = true, applyBottom = true)
 
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(canvasBg)
             setPadding(
                 YueTheme.dp(this@YueSettingsActivity, 8f),
                 YueTheme.dp(this@YueSettingsActivity, 10f),
@@ -241,7 +239,6 @@ class YueSettingsActivity : Activity() {
             leftRailContainer = railCol
             val railScroll = ScrollView(this).apply {
                 isVerticalScrollBarEnabled = false
-                setBackgroundColor(canvasBg)
                 addView(railCol)
             }
             leftRailScroll = railScroll
@@ -263,7 +260,7 @@ class YueSettingsActivity : Activity() {
             leftRailScroll = null
             rootView.addView(scrollView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
-        setContentView(rootView)
+        setContentView(YueScreenBackdrop.wrap(this, palette, rootView))
         renderCurrentPage(scrollToTop = false)
         settingsSwipe = YueMotion.PageSwipe(scrollView)
         if (backReg == null) {
@@ -1990,7 +1987,7 @@ class YueSettingsActivity : Activity() {
     private fun startCardGroup(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = YueGlass.panel(this@YueSettingsActivity, YueTheme.settingsCard(palette), 20f, palette.isDark, 0.62f)
+            background = YueScreenBackdrop.glass(this, this@YueSettingsActivity, palette, 20f, 0.62f)
             clipToOutline = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -2128,295 +2125,4 @@ class YueSettingsActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = YueTheme.ripple(this@YueSettingsActivity, Color.TRANSPARENT, 0f, palette.isDark)
-            setPadding(
-                YueTheme.dp(this@YueSettingsActivity, 16f),
-                YueTheme.dp(this@YueSettingsActivity, 13f),
-                YueTheme.dp(this@YueSettingsActivity, 16f),
-                YueTheme.dp(this@YueSettingsActivity, 13f)
-            )
-            val col = LinearLayout(this@YueSettingsActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(YueTheme.text(this@YueSettingsActivity, title, 14.5f,
-                    if (selected) palette.accent else palette.textPrimary, medium = selected))
-                if (subtitle.isNotEmpty()) {
-                    addView(YueTheme.text(this@YueSettingsActivity, subtitle, 12f, palette.textSecondary).apply {
-                        setPadding(0, YueTheme.dp(this@YueSettingsActivity, 2f), 0, 0)
-                    })
-                }
-            }
-            addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            if (selected) {
-                addView(ImageView(this@YueSettingsActivity).apply {
-                    scaleType = ImageView.ScaleType.CENTER
-                    setImageDrawable(YueIcons.stroke(this@YueSettingsActivity, YueIcons.CHECK, palette.accent, 19f, 2f))
-                }, LinearLayout.LayoutParams(YueTheme.dp(this@YueSettingsActivity, 24f), YueTheme.dp(this@YueSettingsActivity, 24f)))
-            }
-            setOnClickListener { onSelect() }
-        }
-    }
-
-    private fun buildColorRadioRow(previewColor: Int, label: String, selected: Boolean, onSelect: () -> Unit): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = YueTheme.ripple(this@YueSettingsActivity, Color.TRANSPARENT, 0f, palette.isDark)
-            setPadding(
-                YueTheme.dp(this@YueSettingsActivity, 16f),
-                YueTheme.dp(this@YueSettingsActivity, 12f),
-                YueTheme.dp(this@YueSettingsActivity, 16f),
-                YueTheme.dp(this@YueSettingsActivity, 12f)
-            )
-            addView(View(this@YueSettingsActivity).apply {
-                background = YueTheme.rounded(previewColor, 12f, this@YueSettingsActivity, palette.divider, 1f)
-            }, LinearLayout.LayoutParams(YueTheme.dp(this@YueSettingsActivity, 24f), YueTheme.dp(this@YueSettingsActivity, 24f)))
-            addView(YueTheme.text(this@YueSettingsActivity, label, 14.5f,
-                if (selected) palette.accent else palette.textPrimary, medium = selected).apply {
-                setPadding(YueTheme.dp(this@YueSettingsActivity, 12f), 0, 0, 0)
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            if (selected) {
-                addView(ImageView(this@YueSettingsActivity).apply {
-                    scaleType = ImageView.ScaleType.CENTER
-                    setImageDrawable(YueIcons.stroke(this@YueSettingsActivity, YueIcons.CHECK, palette.accent, 19f, 2f))
-                }, LinearLayout.LayoutParams(YueTheme.dp(this@YueSettingsActivity, 24f), YueTheme.dp(this@YueSettingsActivity, 24f)))
-            }
-            setOnClickListener { onSelect() }
-        }
-    }
-
-    private fun buildCheckboxRow(label: String, initial: Boolean, onChanged: (Boolean) -> Unit): LinearLayout {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = YueTheme.ripple(this@YueSettingsActivity, Color.TRANSPARENT, 0f, palette.isDark)
-            setPadding(
-                YueTheme.dp(this@YueSettingsActivity, 12f),
-                YueTheme.dp(this@YueSettingsActivity, 10f),
-                YueTheme.dp(this@YueSettingsActivity, 16f),
-                YueTheme.dp(this@YueSettingsActivity, 10f)
-            )
-            val cb = CheckBox(this@YueSettingsActivity).apply {
-                isChecked = initial
-                YueTheme.tintCheckBox(this, palette)
-                setOnCheckedChangeListener { _, checked -> onChanged(checked) }
-            }
-            addView(cb)
-            addView(YueTheme.text(this@YueSettingsActivity, label, 14f, palette.textPrimary).apply {
-                setPadding(YueTheme.dp(this@YueSettingsActivity, 6f), 0, 0, 0)
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            setOnClickListener { cb.toggle() }
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // HELPERS & DIAGNOSTICS
-    // -------------------------------------------------------------------------
-    private fun themeLabel(mode: Int): String = when (mode) {
-        YueTheme.MODE_LIGHT -> getString(R.string.theme_light)
-        YueTheme.MODE_DARK -> getString(R.string.theme_dark)
-        YueTheme.MODE_AMOLED -> getString(R.string.theme_amoled)
-        YueTheme.MODE_TP_MIST -> getString(R.string.theme_tp_mist).substringBefore(" (")
-        YueTheme.MODE_TP_INK -> getString(R.string.theme_tp_ink).substringBefore(" (")
-        else -> getString(R.string.theme_system)
-    }
-
-    private fun searchEngineLabel(key: String): String = when (key) {
-        "duckduckgo" -> "DuckDuckGo"
-        "bing" -> "Bing"
-        "coccoc" -> "Cốc Cốc"
-        "custom" -> getString(R.string.search_custom)
-        else -> "Google"
-    }
-
-    private fun uaPresetLabel(key: String): String = when (key) {
-        UserAgentManager.PRESET_DESKTOP -> getString(R.string.ua_desktop)
-        UserAgentManager.PRESET_IPHONE -> getString(R.string.ua_iphone)
-        UserAgentManager.PRESET_ANDROID_RAW -> getString(R.string.ua_android_raw)
-        UserAgentManager.PRESET_CUSTOM -> getString(R.string.ua_custom)
-        else -> getString(R.string.ua_default)
-    }.substringBefore(" (")
-
-    private fun dnsProviderLabel(): String = when (YuePrefsClient.getString(this, YuePrefsClient.KEY_DNS_PROVIDER, "auto")) {
-        "google" -> "Google"
-        "adguard" -> "AdGuard"
-        "quad9" -> "Quad9"
-        "opendns" -> "OpenDNS"
-        "cleanbrowsing" -> "CleanBrowsing"
-        "custom" -> getString(R.string.dns_custom_short)
-        else -> "Cloudflare"
-    }
-
-    private fun languageLabel(code: String): String = when (code) {
-        YueLocaleHelper.LANG_VI -> getString(R.string.lang_vi)
-        YueLocaleHelper.LANG_EN -> getString(R.string.lang_en)
-        else -> getString(R.string.lang_system)
-    }
-
-    private fun openDefaultBrowserSettings() {
-        try {
-            if (Build.VERSION.SDK_INT >= 24) {
-                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-            } else {
-                startActivity(Intent(Settings.ACTION_SETTINGS))
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun appVersionName(): String = try {
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.1"
-    } catch (_: Exception) {
-        "1.0.1"
-    }
-
-    @Suppress("DEPRECATION")
-    private fun appVersionCode(): Long = try {
-        val pi = packageManager.getPackageInfo(packageName, 0)
-        if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()
-    } catch (_: Exception) {
-        10001L
-    }
-
-    private fun resolveWebViewEngineInfo(): String {
-        return try {
-            val pkg = WebViewCompat.getCurrentWebViewPackage(this)
-            if (pkg != null) "${pkg.packageName} ${pkg.versionName ?: ""}".trim() else "Android System WebView"
-        } catch (_: Exception) {
-            "Android System WebView"
-        }
-    }
-
-    private fun computeCacheBytes(): Long {
-        fun dirSize(dir: File?): Long {
-            if (dir == null || !dir.exists()) return 0L
-            var sum = 0L
-            dir.walkTopDown().forEach { f -> if (f.isFile) sum += f.length() }
-            return sum
-        }
-        return dirSize(cacheDir) + dirSize(File(applicationInfo.dataDir, "app_webview/Default/Cache"))
-    }
-
-    private fun clearAppCache() {
-        try {
-            cacheDir.listFiles()?.forEach { it.deleteRecursively() }
-            File(applicationInfo.dataDir, "app_webview/Default/Cache").listFiles()?.forEach { it.deleteRecursively() }
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun formatBytes(bytes: Long): String = when {
-        bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
-        bytes >= 1024L -> String.format("%.0f KB", bytes / 1024.0)
-        else -> "$bytes B"
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_NOTIF_PERM) {
-            renderCurrentPage(scrollToTop = false)
-        }
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
-        val uri: Uri = data?.data ?: return
-        when (requestCode) {
-            REQ_WALLPAPER -> {
-                uiScope.launch {
-                    val savedPath = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                            val w = bounds.outWidth
-                            val h = bounds.outHeight
-                            if (w <= 0 || h <= 0) return@runCatching null
-                            var sample = 1
-                            while ((w / (sample * 2)) >= 1440 || (h / (sample * 2)) >= 2560) {
-                                sample *= 2
-                            }
-                            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-                            val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-                                ?: return@runCatching null
-                            val outFile = File(filesDir, "ntp_wallpaper.jpg")
-                            FileOutputStream(outFile).use { fos ->
-                                bmp.compress(Bitmap.CompressFormat.JPEG, 85, fos)
-                            }
-                            bmp.recycle()
-                            outFile.absolutePath
-                        }.getOrNull()
-                    }
-                    if (isFinishing || isDestroyed) return@launch
-                    if (savedPath != null) {
-                        YuePrefsClient.putString(this@YueSettingsActivity, YuePrefsClient.KEY_NTP_WALLPAPER, savedPath)
-                        setResult(RESULT_OK)
-                        renderCurrentPage(scrollToTop = false)
-                    } else {
-                        Toast.makeText(this@YueSettingsActivity, getString(R.string.export_failed), Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-            REQ_EXPORT_BACKUP -> {
-                val ok = YueBackupManager.exportBackupJson(this, uri)
-                Toast.makeText(this, getString(if (ok) R.string.backup_export_ok else R.string.export_failed), Toast.LENGTH_SHORT).show()
-            }
-            REQ_IMPORT_BACKUP -> {
-                uiScope.launch {
-                    val (ok, count) = YueBackupManager.importBackupJson(this@YueSettingsActivity, uri)
-                    if (isFinishing || isDestroyed) return@launch
-                    Toast.makeText(
-                        this@YueSettingsActivity,
-                        if (ok) getString(R.string.backup_import_ok, count) else getString(R.string.export_failed),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    if (ok) {
-                        setResult(RESULT_OK)
-                        renderCurrentPage(scrollToTop = false)
-                    }
-                }
-            }
-            REQ_EXPORT_BOOKMARKS -> {
-                val ok = YueBackupManager.exportBookmarksHtml(this, uri)
-                Toast.makeText(this, getString(if (ok) R.string.backup_export_ok else R.string.export_failed), Toast.LENGTH_SHORT).show()
-            }
-            REQ_IMPORT_BOOKMARKS -> {
-                val n = YueBackupManager.importBookmarksHtml(this, uri)
-                Toast.makeText(this, getString(R.string.bookmarks_imported_count, n), Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    companion object {
-        private const val REQ_WALLPAPER = 4401
-        private const val REQ_NOTIF_PERM = 4402
-        private const val REQ_EXPORT_BACKUP = 4403
-        private const val REQ_IMPORT_BACKUP = 4404
-        private const val REQ_EXPORT_BOOKMARKS = 4405
-        private const val REQ_IMPORT_BOOKMARKS = 4406
-        private const val STATE_PAGE = "yue_settings_page"
-        private const val STATE_DIRECT = "yue_settings_direct"
-
-        const val EXTRA_INITIAL_PAGE = "initial_page"
-        const val EXTRA_OPEN_URL = "open_url"
-        const val PAGE_KEY_APPEARANCE = "appearance"
-        const val PAGE_KEY_NEW_TAB = "new_tab"
-        const val PAGE_KEY_GESTURES = "gestures"
-        const val PAGE_KEY_BROWSING = "browsing"
-        const val PAGE_KEY_LANGUAGE = "language"
-        const val PAGE_KEY_PRIVACY = "privacy"
-        const val PAGE_KEY_SITE_PERMISSIONS = "site_permissions"
-        const val PAGE_KEY_MEDIA = "media"
-        const val PAGE_KEY_STORAGE = "storage"
-        const val PAGE_KEY_ECOSYSTEM = "ecosystem"
-        const val PAGE_KEY_DONATE = "donate"
-        const val PAGE_KEY_ABOUT = "about"
-
-        fun createIntent(ctx: Context, initialPageKey: String? = null): Intent {
-            return Intent(ctx, YueSettingsActivity::class.java).apply {
-                if (!initialPageKey.isNullOrEmpty()) {
-                    putExtra(EXTRA_INITIAL_PAGE, initialPageKey)
-                }
-            }
-        }
-    }
-}
+            background = YueTheme.ripple(this@YueSettin
