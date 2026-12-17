@@ -49,7 +49,6 @@ class YueBookmarksActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(canvasBg)
         }
         WindowInsetsControllerCompat.applySystemInsets(root, applyTop = true, applyBottom = true)
 
@@ -64,7 +63,7 @@ class YueBookmarksActivity : Activity() {
             )
             setOnClickListener { showAddOrEditDialog(null) }
         }
-        root.addView(YueTheme.buildPageHeader(this, palette, getString(R.string.bookmarks), { finish() }, listOf(addBtn)))
+        root.addView(YueTheme.buildPageHeader(this, palette, getString(R.string.bookmarks), { finish() }, listOf(addBtn)).also { it.setBackgroundColor(Color.TRANSPARENT) })
 
         val (searchBox, _) = YueTheme.buildSearchBar(this, palette, getString(R.string.bookmarks_search_hint)) { q ->
             currentQuery = q.trim()
@@ -79,7 +78,7 @@ class YueBookmarksActivity : Activity() {
         }
         root.addView(YueTheme.createScrollView(this, listCol, maxWidthDp = 680f), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        setContentView(root)
+        setContentView(YueScreenBackdrop.wrap(this, palette, root))
         reloadData()
     }
 
@@ -120,7 +119,7 @@ class YueBookmarksActivity : Activity() {
             val emptyCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                background = YueTheme.rounded(YueTheme.settingsCard(palette), 20f, this@YueBookmarksActivity)
+                background = YueScreenBackdrop.glass(this, this@YueBookmarksActivity, palette, 20f)
                 setPadding(
                     YueTheme.dp(this@YueBookmarksActivity, 20f),
                     YueTheme.dp(this@YueBookmarksActivity, 22f),
@@ -147,7 +146,7 @@ class YueBookmarksActivity : Activity() {
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = YueTheme.rounded(YueTheme.settingsCard(palette), 20f, this@YueBookmarksActivity)
+            background = YueScreenBackdrop.glass(this, this@YueBookmarksActivity, palette, 20f)
             clipToOutline = true
         }
         filtered.forEachIndexed { idx, bm ->
