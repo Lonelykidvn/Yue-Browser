@@ -84,6 +84,20 @@ object YueLiquid {
         )
     }
 
+    /** Full-width bar docked to a screen edge (top or bottom toolbar of the non-floating layouts). */
+    fun slot(host: View, ctx: Context, base: Int, dark: Boolean, atTop: Boolean): Drawable {
+        val staticBar = YueBarGlass.surface(ctx, base, dark, !atTop, if (dark) 0.80f else 0.88f)
+        if (!canUse(ctx)) return staticBar
+        return LiquidBackdropDrawable(
+            host = host,
+            overlay = YueBarGlass.surface(ctx, base, dark, !atTop, if (dark) 0.16f else 0.24f),
+            staticGlass = staticBar,
+            radius = 0f,
+            density = ctx.resources.displayMetrics.density,
+            liveWeb = false
+        )
+    }
+
     /** Re-sync every glass surface on each scroll step of [scroller] so refraction follows the list. */
     fun trackScroll(scroller: View) {
         LiquidSync.bindScroll(scroller)
@@ -166,7 +180,8 @@ private class LiquidBackdropDrawable(
     private val overlay: Drawable,
     private val staticGlass: Drawable,
     private val radius: Float,
-    private val density: Float
+    private val density: Float,
+    private val liveWeb: Boolean = true
 ) : Drawable() {
 
     private val node = RenderNode("yue-liquid")
@@ -231,7 +246,7 @@ private class LiquidBackdropDrawable(
         val h = bounds.height()
         if (w <= 0 || h <= 0) return
         if (canvas.isHardwareAccelerated && isWebBehind()) {
-            if (liveOk && claimLive()) {
+            if (liveWeb && liveOk && claimLive()) {
                 syncLiveWeb(true)
                 overlay.draw(canvas) // tint, rim light and sheen; the page itself does the refraction
             } else {
