@@ -55,7 +55,6 @@ class YueHistoryActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(canvasBg)
         }
         WindowInsetsControllerCompat.applySystemInsets(root, applyTop = true, applyBottom = true)
 
@@ -81,7 +80,7 @@ class YueHistoryActivity : Activity() {
                 }
             )
         } else emptyList()
-        root.addView(YueTheme.buildPageHeader(this, palette, getString(R.string.history), { finish() }, rightBtns))
+        root.addView(YueTheme.buildPageHeader(this, palette, getString(R.string.history), { finish() }, rightBtns).also { it.setBackgroundColor(Color.TRANSPARENT) })
 
         if (!isIncognito) {
             val (searchBox, _) = YueTheme.buildSearchBar(this, palette, getString(R.string.history_search_hint)) { q ->
@@ -98,7 +97,7 @@ class YueHistoryActivity : Activity() {
         }
         root.addView(YueTheme.createScrollView(this, listCol, maxWidthDp = 680f), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        setContentView(root)
+        setContentView(YueScreenBackdrop.wrap(this, palette, root))
         reloadData()
     }
 
@@ -139,7 +138,7 @@ class YueHistoryActivity : Activity() {
             val emptyCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                background = YueTheme.rounded(YueTheme.settingsCard(palette), 20f, this@YueHistoryActivity)
+                background = YueScreenBackdrop.glass(this, this@YueHistoryActivity, palette, 20f)
                 setPadding(
                     YueTheme.dp(this@YueHistoryActivity, 20f),
                     YueTheme.dp(this@YueHistoryActivity, 22f),
@@ -197,7 +196,7 @@ class YueHistoryActivity : Activity() {
             })
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = YueTheme.rounded(YueTheme.settingsCard(palette), 20f, this@YueHistoryActivity)
+                background = YueScreenBackdrop.glass(this, this@YueHistoryActivity, palette, 20f)
                 clipToOutline = true
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
