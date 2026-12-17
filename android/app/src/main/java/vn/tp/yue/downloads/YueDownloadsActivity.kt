@@ -39,6 +39,7 @@ import vn.tp.yue.ui.YueDialogs
 import vn.tp.yue.ui.YueIcons
 import vn.tp.yue.ui.YueIllustrations
 import vn.tp.yue.ui.YueLocaleHelper
+import vn.tp.yue.ui.YueScreenBackdrop
 import vn.tp.yue.ui.YueTheme
 
 /**
@@ -71,7 +72,6 @@ class YueDownloadsActivity : Activity() {
         val canvasBg = YueTheme.settingsCanvas(palette)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(canvasBg)
         }
         WindowInsetsControllerCompat.applySystemInsets(root, applyTop = true, applyBottom = true)
 
@@ -101,7 +101,7 @@ class YueDownloadsActivity : Activity() {
                 startRefreshLoop()
             }
         }
-        root.addView(YueTheme.buildPageHeader(this, palette, getString(R.string.downloads), { finish() }, listOf(pauseBtn, clearBtn)))
+        root.addView(YueTheme.buildPageHeader(this, palette, getString(R.string.downloads), { finish() }, listOf(pauseBtn, clearBtn)).also { it.setBackgroundColor(Color.TRANSPARENT) })
 
         val (searchWrap, _) = YueTheme.buildSearchBar(this, palette, getString(R.string.download_search_hint)) { q ->
             searchQuery = q.trim()
@@ -129,7 +129,7 @@ class YueDownloadsActivity : Activity() {
             setPadding(hPad, YueTheme.dp(this@YueDownloadsActivity, 2f), hPad, YueTheme.dp(this@YueDownloadsActivity, 24f))
         }
         root.addView(YueTheme.createScrollView(this, listCol, maxWidthDp = 680f), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
+        setContentView(YueScreenBackdrop.wrap(this, palette, root))
     }
 
     override fun onResume() {
@@ -339,7 +339,7 @@ class YueDownloadsActivity : Activity() {
             val emptyCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                background = YueTheme.rounded(YueTheme.settingsCard(palette), 20f, this@YueDownloadsActivity)
+                background = YueScreenBackdrop.glass(this, this@YueDownloadsActivity, palette, 20f)
                 setPadding(
                     YueTheme.dp(this@YueDownloadsActivity, 20f),
                     YueTheme.dp(this@YueDownloadsActivity, 22f),
@@ -366,7 +366,7 @@ class YueDownloadsActivity : Activity() {
         for (row in filtered) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = YueTheme.ripple(this@YueDownloadsActivity, YueTheme.settingsCard(palette), 20f, palette.isDark)
+                background = YueScreenBackdrop.glass(this, this@YueDownloadsActivity, palette, 20f, ripple = true)
                 clipToOutline = true
                 setPadding(YueTheme.dp(this@YueDownloadsActivity, 14f), YueTheme.dp(this@YueDownloadsActivity, 12f),
                     YueTheme.dp(this@YueDownloadsActivity, 8f), YueTheme.dp(this@YueDownloadsActivity, 12f))
