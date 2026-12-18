@@ -1911,14 +1911,17 @@ class YueSettingsActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = YueTheme.ripple(
-                this@YueSettingsActivity,
-                YueTheme.settingsCard(palette),
-                18f,
-                palette.isDark,
-                strokeColor,
-                strokeDp
-            )
+                        val glassBg = YueScreenBackdrop.glass(this, this@YueSettingsActivity, palette, 18f, 0.58f, ripple = true)
+            background = if (selected) {
+                android.graphics.drawable.LayerDrawable(
+                    arrayOf(
+                        glassBg,
+                        YueTheme.rounded(Color.TRANSPARENT, 18f, this@YueSettingsActivity, strokeColor, strokeDp)
+                    )
+                )
+            } else {
+                glassBg
+            }
             setPadding(
                 YueTheme.dp(this@YueSettingsActivity, 10f),
                 YueTheme.dp(this@YueSettingsActivity, 14f),
