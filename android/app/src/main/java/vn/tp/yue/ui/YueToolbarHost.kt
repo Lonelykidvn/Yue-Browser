@@ -173,7 +173,7 @@ class YueToolbarHost(
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(palette.toolbarBg)
+                        setBackgroundColor(Color.TRANSPARENT)
             addView(hScroll, LinearLayout.LayoutParams(0, YueTheme.dp(ctx, 36f), 1f))
             addView(addBtn)
         }
