@@ -3451,7 +3451,6 @@ open class YueBrowserActivity : Activity() {
     }
 
     private fun syncBrowserFrameMargins() {
-        private fun syncBrowserFrameMargins() {
         val lp = swipeRefresh.layoutParams as? FrameLayout.LayoutParams ?: return
         val topH = if (topChromeGroup.visibility == View.VISIBLE) topChromeGroup.height else 0
         val botH = if (toolbarHost.bottomSlot.visibility == View.VISIBLE) toolbarHost.bottomSlot.height else 0
