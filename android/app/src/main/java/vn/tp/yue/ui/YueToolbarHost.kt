@@ -98,29 +98,29 @@ class YueToolbarHost(
         val progress = buildProgressBar(ctx)
 
         when (preset) {
-            BrowserLayoutPreset.VIA_CLASSIC -> {
-                bottomSlot.setBackgroundColor(palette.toolbarBg)
+                        BrowserLayoutPreset.VIA_CLASSIC -> {
+                bottomSlot.background = YueLiquid.slot(bottomSlot, ctx, palette.toolbarBg, palette.isDark, atTop = false)
                 bottomSlot.addView(buildDivider(ctx))
                 bottomSlot.addView(progress)
                 bottomSlot.addView(buildSingleRowBar(ctx, bottomStyle = true, floating = false))
             }
             BrowserLayoutPreset.CHROME_MODERN -> {
-                topSlot.setBackgroundColor(palette.toolbarBg)
+                topSlot.background = YueLiquid.slot(topSlot, ctx, palette.toolbarBg, palette.isDark, atTop = true)
                 topSlot.addView(buildSingleRowBar(ctx, bottomStyle = false, floating = false))
                 topSlot.addView(progress)
                 topSlot.addView(buildDivider(ctx))
             }
             BrowserLayoutPreset.BRAVE_COMPACT -> {
-                topSlot.setBackgroundColor(palette.toolbarBg)
+                topSlot.background = YueLiquid.slot(topSlot, ctx, palette.toolbarBg, palette.isDark, atTop = true)
                 topSlot.addView(buildFullWidthOmniboxRow(ctx, heightDp = 54f, pillHeightDp = 40f))
                 topSlot.addView(progress)
                 topSlot.addView(buildDivider(ctx))
-                bottomSlot.setBackgroundColor(palette.toolbarBg)
+                bottomSlot.background = YueLiquid.slot(bottomSlot, ctx, palette.toolbarBg, palette.isDark, atTop = false)
                 bottomSlot.addView(buildDivider(ctx))
                 bottomSlot.addView(buildBraveBottomNav(ctx, heightDp = 48f))
             }
             BrowserLayoutPreset.FIREFOX_CLEAN -> {
-                bottomSlot.setBackgroundColor(palette.toolbarBg)
+                bottomSlot.background = YueLiquid.slot(bottomSlot, ctx, palette.toolbarBg, palette.isDark, atTop = false)
                 bottomSlot.addView(buildDivider(ctx))
                 bottomSlot.addView(progress)
                 bottomSlot.addView(buildFullWidthOmniboxRow(ctx, heightDp = 48f, pillHeightDp = 38f))
@@ -128,7 +128,7 @@ class YueToolbarHost(
                 bottomSlot.addView(buildBraveBottomNav(ctx, heightDp = 46f))
             }
             BrowserLayoutPreset.VIVALDI_TABS -> {
-                topSlot.setBackgroundColor(palette.toolbarBg)
+                topSlot.background = YueLiquid.slot(topSlot, ctx, palette.toolbarBg, palette.isDark, atTop = true)
                 topSlot.addView(buildVivaldiTabStrip(ctx))
                 topSlot.addView(buildDivider(ctx))
                 topSlot.addView(buildSingleRowBar(ctx, bottomStyle = false, floating = false))
