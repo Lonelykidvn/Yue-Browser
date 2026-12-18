@@ -3451,22 +3451,24 @@ open class YueBrowserActivity : Activity() {
     }
 
     private fun syncBrowserFrameMargins() {
+        private fun syncBrowserFrameMargins() {
         val lp = swipeRefresh.layoutParams as? FrameLayout.LayoutParams ?: return
         val topH = if (topChromeGroup.visibility == View.VISIBLE) topChromeGroup.height else 0
         val botH = if (toolbarHost.bottomSlot.visibility == View.VISIBLE) toolbarHost.bottomSlot.height else 0
         val isFloatingZen = currentPreset == BrowserLayoutPreset.TICH_PHONG_ZEN
-        val wantTopMargin = if (autoHideToolbarCache) 0 else topH
-        val wantBotMargin = if (autoHideToolbarCache || isFloatingZen) 0 else botH
+        // The home page flows underneath the glass bars so they have a wallpaper to refract.
+        val glassOverHome = ntpView.visibility == View.VISIBLE
+        val wantTopMargin = if (autoHideToolbarCache || glassOverHome) 0 else topH
+        val wantBotMargin = if (autoHideToolbarCache || isFloatingZen || glassOverHome) 0 else botH
         if (lp.topMargin != wantTopMargin || lp.bottomMargin != wantBotMargin) {
             lp.topMargin = wantTopMargin
             lp.bottomMargin = wantBotMargin
             swipeRefresh.layoutParams = lp
         }
-        val ntpPadTop = if (autoHideToolbarCache) topH else 0
-        val ntpPadBot = if (autoHideToolbarCache || isFloatingZen) botH else 0
+        val ntpPadTop = if (autoHideToolbarCache || glassOverHome) topH else 0
+        val ntpPadBot = if (autoHideToolbarCache || isFloatingZen || glassOverHome) botH else 0
         ntpView.setContentPadding(ntpPadTop, ntpPadBot)
-    }
-
+        }
     private fun applySitePoliciesToWebView(tab: TabManager.BrowserTab, wv: WebView, url: String) {
         val host = YueNative.nativeExtractHost(url)
         val site = if (host.isNotEmpty()) YuePrefsClient.getSiteSetting(this, host) else YuePrefsClient.SiteSetting()
