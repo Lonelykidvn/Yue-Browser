@@ -14,7 +14,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply Lunar patch
         run: git apply --reject --whitespace=nowarn lunar.patch || true
-
+      - name: Apply video and download patch
+        run: git apply --reject --whitespace=nowarn lunar2.patch || true
       - name: Verify VERSION matches Git tag (when triggered by tag v*)
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
