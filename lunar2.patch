@@ -1,0 +1,430 @@
+diff --git a/android/app/src/main/java/vn/tp/yue/core/YueBrowserActivity.kt b/android/app/src/main/java/vn/tp/yue/core/YueBrowserActivity.kt
+index bd1398a..ae6ba56 100644
+--- a/android/app/src/main/java/vn/tp/yue/core/YueBrowserActivity.kt
++++ b/android/app/src/main/java/vn/tp/yue/core/YueBrowserActivity.kt
+@@ -62,6 +62,7 @@ import vn.tp.yue.media.MediaSnifferRegistry
+ import vn.tp.yue.media.PipController
+ import vn.tp.yue.media.YueCinemaActivity
+ import vn.tp.yue.media.YueMediaSnifferSheet
++import vn.tp.yue.media.YueVideoFab
+ import vn.tp.yue.media.YueVideoGestureOverlay
+ import vn.tp.yue.nativecore.YueNative
+ import vn.tp.yue.qr.QrMatrixEncoder
+@@ -163,6 +164,7 @@ open class YueBrowserActivity : Activity() {
+     private val pendingSslHandlers = mutableListOf<SslErrorHandler>()
+     private val mediaSnifferRegistry = MediaSnifferRegistry()
+     private lateinit var bgMediaController: BackgroundMediaController
++    private lateinit var videoFab: YueVideoFab
+     private val xhrBridge by lazy { YueSameOriginXhrBridge(this, isIncognito) }
+     private var pipVideoW = 16
+     private var pipVideoH = 9
+@@ -744,6 +746,13 @@ open class YueBrowserActivity : Activity() {
+         rootStack.addView(mainColumn, FrameLayout.LayoutParams(
+             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+         ))
++        videoFab = YueVideoFab(this).apply {
++            applyPalette(palette)
++            onPlay = { playBestVideo() }
++            onDownload = { downloadBestVideo() }
++            onMore = { onOpenMediaSniffer() }
++        }
++        rootStack.addView(videoFab, YueVideoFab.defaultParams(this))
+         rootStack.addView(fullscreenVideoContainer, FrameLayout.LayoutParams(
+             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+         ))
+@@ -2221,6 +2230,45 @@ open class YueBrowserActivity : Activity() {
+             shieldsActive = shieldsOn
+         )
+         toolbarHost.updateTabStrip(this, tabManager.tabs, tabManager.activeIndex)
++        updateVideoFab(active)
++    }
++
++    /** Shows the floating play/download pill while the active page has at least one sniffed video. */
++    private fun updateVideoFab(active: TabManager.BrowserTab) {
++        if (!::videoFab.isInitialized) return
++        val videos = if (active.isNtp) emptyList() else mediaSnifferRegistry.listForTab(active.id, 1)
++        if (videos.isEmpty() || activeCustomView != null) {
++            videoFab.hide()
++            return
++        }
++        videoFab.applyPalette(palette)
++        videoFab.show(videos.size)
++    }
++
++    private fun playBestVideo() {
++        val tab = tabManager.activeTab() ?: return
++        val item = mediaSnifferRegistry.listForTab(tab.id, 1).firstOrNull() ?: return
++        startActivity(Intent(this, YueCinemaActivity::class.java).apply {
++            putExtra(YueCinemaActivity.EXTRA_VIDEO_URL, item.url)
++            putExtra(YueCinemaActivity.EXTRA_REFERER, item.pageUrl)
++            putExtra(YueCinemaActivity.EXTRA_TITLE, item.filename)
++            putExtra(YueCinemaActivity.EXTRA_INCOGNITO, isIncognito)
++        })
++    }
++
++    private fun downloadBestVideo() {
++        val tab = tabManager.activeTab() ?: return
++        val videos = mediaSnifferRegistry.listForTab(tab.id, 1)
++        if (videos.size != 1) {
++            onOpenMediaSniffer()
++            return
++        }
++        val item = videos[0]
++        if (item.isHls) {
++            promptAndStartHlsDownload(item.url, item.filename, item.pageUrl)
++        } else {
++            DownloadCoordinator.startDirectDownload(this, item.url, item.filename, item.pageUrl, "*/*", isIncognito)
++        }
+     }
+ 
+     private fun handleToolbarBack() {
+@@ -3251,6 +3299,7 @@ open class YueBrowserActivity : Activity() {
+ 
+     protected open fun onPageNavigationStarted(tab: TabManager.BrowserTab, url: String) {
+         mediaSnifferRegistry.clearTab(tab.id)
++        if (::videoFab.isInitialized && tab.id == tabManager.activeTab()?.id) videoFab.hide()
+         ShieldsManager.resetTabCount(tab.id)
+         YueUserscriptEngine.clearTabTelemetryExceptUrl(tab.id, url)
+         tab.webView?.let { YueUserscriptEngine.syncWebViewDocumentStartScripts(this, it, tab, isIncognito) }
+diff --git a/android/app/src/main/java/vn/tp/yue/data/YuePrefsClient.kt b/android/app/src/main/java/vn/tp/yue/data/YuePrefsClient.kt
+index 2956e33..f02ba35 100644
+--- a/android/app/src/main/java/vn/tp/yue/data/YuePrefsClient.kt
++++ b/android/app/src/main/java/vn/tp/yue/data/YuePrefsClient.kt
+@@ -57,7 +57,7 @@ object YuePrefsClient {
+     const val KEY_SAVE_PASSWORDS = "save_passwords"      // "1" or "0"
+     const val KEY_AUTOFILL_MODE = "autofill_mode"        // 0=Yue only, 1=Hybrid (default), 2=3rd-party only
+     const val KEY_DOWNLOAD_CONFIRM = "download_confirm"  // "1" or "0"
+-    const val KEY_DOWNLOAD_THREADS = "download_threads"  // 1, 4 (default), 8
++    const val KEY_DOWNLOAD_THREADS = "download_threads"  // 1, 4 (default), 8, 16, 32
+     const val KEY_VIDEO_GESTURES = "video_gestures"      // "1" or "0"
+     const val KEY_READER_THEME = "reader_theme"          // 0=auto, 1=light, 2=sepia, 3=dark
+     const val KEY_READER_FONT_SIZE = "reader_font_size"  // sp int
+diff --git a/android/app/src/main/java/vn/tp/yue/downloads/YueDownloadService.kt b/android/app/src/main/java/vn/tp/yue/downloads/YueDownloadService.kt
+index 6f7f681..4ae4170 100644
+--- a/android/app/src/main/java/vn/tp/yue/downloads/YueDownloadService.kt
++++ b/android/app/src/main/java/vn/tp/yue/downloads/YueDownloadService.kt
+@@ -38,6 +38,7 @@ import java.net.URL
+ import java.nio.ByteBuffer
+ import java.nio.channels.FileChannel
+ import java.util.concurrent.ConcurrentHashMap
++import java.util.concurrent.CopyOnWriteArrayList
+ import java.util.concurrent.CountDownLatch
+ import java.util.concurrent.Executors
+ import java.util.concurrent.atomic.AtomicBoolean
+@@ -57,8 +58,12 @@ class YueDownloadService : Service() {
+     private data class SegState(
+         val start: Long,
+         @Volatile var cur: Long,
+-        val end: Long
+-    )
++        // Shrinks when an idle worker steals the upper half of this range (dynamic segmentation).
++        @Volatile var end: Long
++    ) {
++        @Volatile var owned: Boolean = false
++        @Volatile var fails: Int = 0
++    }
+ 
+     private class TaskControl(
+         val taskId: Long,
+@@ -240,14 +245,14 @@ class YueDownloadService : Service() {
+                 }
+             }
+ 
+-            val maxThreads = YuePrefsClient.getInt(applicationContext, YuePrefsClient.KEY_DOWNLOAD_THREADS, 4).coerceIn(1, 8)
++            val maxThreads = YuePrefsClient.getInt(applicationContext, YuePrefsClient.KEY_DOWNLOAD_THREADS, 4).coerceIn(1, MAX_THREADS)
+             var activeSegs: List<SegState>? = savedSegments
+             var success = false
+ 
+             if (acceptRanges && totalBytes >= MULTI_THRESHOLD_BYTES && (maxThreads > 1 || savedSegments != null)) {
+-                val segs = savedSegments ?: buildInitialSegments(totalBytes, maxThreads)
++                val segs = CopyOnWriteArrayList(savedSegments ?: buildInitialSegments(totalBytes, maxThreads))
+                 activeSegs = segs
+-                success = runMultiSegmentDownload(ctrl, resolvedUrl, finalName, finalMime, partFile, metaFile, totalBytes, etag, ua, segs)
++                success = runMultiSegmentDownload(ctrl, resolvedUrl, finalName, finalMime, partFile, metaFile, totalBytes, etag, ua, segs, maxThreads)
+                 if (!success && !ctrl.cancelFlag.get()) {
+                     // Remove sparse pre-allocated multi-segment file so single-stream fallback never mistakes zero-holes for completed data
+                     cleanupPartFiles(partFile)
+@@ -335,41 +340,52 @@ class YueDownloadService : Service() {
+         totalBytes: Long,
+         etag: String,
+         ua: String,
+-        segments: List<SegState>
++        segments: CopyOnWriteArrayList<SegState>,
++        threads: Int
+     ): Boolean {
+         return try {
+             RandomAccessFile(partFile, "rw").use { raf ->
+                 if (raf.length() != totalBytes) raf.setLength(totalBytes)
+                 val channel = raf.channel
++                val segLock = Any()
+                 val doneSum = AtomicLong(segments.sumOf { (it.cur - it.start).coerceAtLeast(0L) })
+                 val lastSpeedSampleBytes = AtomicLong(doneSum.get())
+                 val lastSpeedSampleMs = AtomicLong(System.currentTimeMillis())
+                 val lastSpeedBps = AtomicLong(0L)
+                 val lastMetaWriteMs = AtomicLong(0L)
+                 val metaLock = Any()
+-                val activeSegments = segments.filter { it.cur <= it.end }
+-                if (activeSegments.isEmpty()) return true
+-
+-                val latch = CountDownLatch(activeSegments.size)
+-                val failures = AtomicInteger(0)
+-
+-                for (seg in activeSegments) {
++                if (segments.none { it.cur <= it.end }) return true
++
++                // Dynamic segmentation (1DM+ style): every worker keeps pulling work. When no untouched range is
++                // left, it splits the largest range that is still downloading and takes the upper half, so the
++                // slowest connection never leaves the others idle at the end.
++                val workers = threads.coerceIn(1, MAX_THREADS)
++                val latch = CountDownLatch(workers)
++                repeat(workers) {
+                     segmentPool.execute {
+                         try {
+-                            var ok = false
+-                            var attempt = 0
+-                            while (attempt < 3 && !ok && !ctrl.cancelFlag.get()) {
+-                                attempt++
+-                                ok = downloadSegmentIntoChannel(
+-                                    ctrl, urlStr, ua, etag, seg, segments, channel, totalBytes,
+-                                    doneSum, lastSpeedSampleBytes, lastSpeedSampleMs, lastSpeedBps,
+-                                    lastMetaWriteMs, metaLock, metaFile, filename, mime
+-                                )
++                            while (!ctrl.cancelFlag.get()) {
++                                val seg = claimSegment(segments, segLock) ?: break
++                                var ok = false
++                                var attempt = 0
++                                while (attempt < 3 && !ok && !ctrl.cancelFlag.get()) {
++                                    attempt++
++                                    ok = downloadSegmentIntoChannel(
++                                        ctrl, urlStr, ua, etag, seg, segments, channel, totalBytes,
++                                        doneSum, lastSpeedSampleBytes, lastSpeedSampleMs, lastSpeedBps,
++                                        lastMetaWriteMs, metaLock, metaFile, filename, mime
++                                    )
++                                    if (!ok && !ctrl.cancelFlag.get()) {
++                                        try { Thread.sleep(450L * attempt) } catch (_: InterruptedException) {}
++                                    }
++                                }
+                                 if (!ok && !ctrl.cancelFlag.get()) {
+-                                    try { Thread.sleep(450L * attempt) } catch (_: InterruptedException) {}
++                                    synchronized(segLock) {
++                                        seg.fails++
++                                        seg.owned = false
++                                    }
+                                 }
+                             }
+-                            if (!ok && !ctrl.cancelFlag.get()) failures.incrementAndGet()
+                         } finally {
+                             latch.countDown()
+                         }
+@@ -378,13 +394,55 @@ class YueDownloadService : Service() {
+                 latch.await()
+                 channel.force(true)
+                 synchronized(metaLock) { writeMeta(metaFile, urlStr, totalBytes, etag, segments) }
+-                failures.get() == 0 && !ctrl.cancelFlag.get() && segments.all { it.cur > it.end }
++                !ctrl.cancelFlag.get() && segments.all { it.cur > it.end }
+             }
+         } catch (_: Exception) {
+             false
+         }
+     }
+ 
++    /**
++     * Hands the calling worker its next range: first any untouched or retryable one, otherwise the upper half
++     * of the largest range still being downloaded. The new range is registered before the donor shrinks, so a
++     * crash in between can only cause harmless overlap on resume, never a hole.
++     */
++    private fun claimSegment(all: CopyOnWriteArrayList<SegState>, lock: Any): SegState? {
++        return synchronized(lock) {
++            val ready = all.firstOrNull { !it.owned && it.fails < 3 && it.cur <= it.end }
++            if (ready != null) {
++                ready.owned = true
++                ready
++            } else {
++                var victim: SegState? = null
++                var bestRemaining = 0L
++                for (s in all) {
++                    if (!s.owned) continue
++                    val remaining = s.end - s.cur + 1L
++                    if (remaining > bestRemaining) {
++                        bestRemaining = remaining
++                        victim = s
++                    }
++                }
++                if (victim == null) {
++                    null
++                } else {
++                    val cur = victim.cur
++                    val remaining = victim.end - cur + 1L
++                    if (remaining < MIN_SPLIT_BYTES) {
++                        null
++                    } else {
++                        val mid = cur + remaining / 2L
++                        val fresh = SegState(mid, mid, victim.end)
++                        fresh.owned = true
++                        all.add(fresh)
++                        victim.end = mid - 1L
++                        fresh
++                    }
++                }
++            }
++        }
++    }
++
+     private fun downloadSegmentIntoChannel(
+         ctrl: TaskControl,
+         urlStr: String,
+@@ -1137,7 +1195,8 @@ class YueDownloadService : Service() {
+         if (Build.VERSION.SDK_INT >= 24) contentLengthLong else contentLength.toLong()
+ 
+     private fun buildInitialSegments(totalBytes: Long, count: Int): List<SegState> {
+-        val n = count.coerceIn(1, 8)
++        val n = count.coerceIn(1, MAX_THREADS)
++            .coerceAtMost((totalBytes / MIN_INITIAL_SEG_BYTES).toInt().coerceAtLeast(1))
+         val chunk = totalBytes / n
+         val out = ArrayList<SegState>(n)
+         var pos = 0L
+@@ -1205,6 +1264,9 @@ class YueDownloadService : Service() {
+         const val NOTIF_STATE_BASE = 9300
+         private const val NOTIF_COMPLETE_BASE = 9200
+         private const val MULTI_THRESHOLD_BYTES = 2L * 1024L * 1024L
++        private const val MAX_THREADS = 32
++        private const val MIN_SPLIT_BYTES = 512L * 1024L
++        private const val MIN_INITIAL_SEG_BYTES = 512L * 1024L
+ 
+         const val ACTION_START = "vn.tp.yue.downloads.START"
+         const val ACTION_PAUSE = "vn.tp.yue.downloads.PAUSE"
+diff --git a/android/app/src/main/java/vn/tp/yue/media/YueVideoFab.kt b/android/app/src/main/java/vn/tp/yue/media/YueVideoFab.kt
+new file mode 100644
+index 0000000..25a10b6
+--- /dev/null
++++ b/android/app/src/main/java/vn/tp/yue/media/YueVideoFab.kt
+@@ -0,0 +1,88 @@
++package vn.tp.yue.media
++
++import android.content.Context
++import android.view.Gravity
++import android.view.View
++import android.widget.FrameLayout
++import android.widget.ImageView
++import android.widget.LinearLayout
++import android.widget.TextView
++import vn.tp.yue.ui.YueGlass
++import vn.tp.yue.ui.YueIcons
++import vn.tp.yue.ui.YueTheme
++
++/**
++ * Floating "video detected" pill (Coc Coc style). It sits on the right edge of the page as soon as the
++ * media sniffer finds a playable video: one tap plays it in Cinema, another downloads it, and the
++ * counter opens the full list of detected media.
++ */
++class YueVideoFab(context: Context) : LinearLayout(context) {
++
++    var onPlay: (() -> Unit)? = null
++    var onDownload: (() -> Unit)? = null
++    var onMore: (() -> Unit)? = null
++
++    private val playBtn = ImageView(context)
++    private val downloadBtn = ImageView(context)
++    private val countTv = TextView(context)
++    private var lastPalette: YueTheme.Palette? = null
++
++    init {
++        orientation = HORIZONTAL
++        gravity = Gravity.CENTER_VERTICAL
++        visibility = View.GONE
++        elevation = YueTheme.dpF(context, 6f)
++        val pad = YueTheme.dp(context, 4f)
++        setPadding(pad, pad, pad, pad)
++
++        for (btn in listOf(playBtn, downloadBtn)) {
++            btn.scaleType = ImageView.ScaleType.CENTER
++            btn.layoutParams = LayoutParams(YueTheme.dp(context, 40f), YueTheme.dp(context, 40f))
++        }
++        playBtn.setOnClickListener { onPlay?.invoke() }
++        downloadBtn.setOnClickListener { onDownload?.invoke() }
++
++        countTv.textSize = 12f
++        countTv.gravity = Gravity.CENTER
++        countTv.minWidth = YueTheme.dp(context, 28f)
++        countTv.setPadding(YueTheme.dp(context, 6f), 0, YueTheme.dp(context, 8f), 0)
++        countTv.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, YueTheme.dp(context, 40f))
++        countTv.setOnClickListener { onMore?.invoke() }
++
++        addView(playBtn)
++        addView(downloadBtn)
++        addView(countTv)
++    }
++
++    fun applyPalette(p: YueTheme.Palette) {
++        if (lastPalette == p) return
++        lastPalette = p
++        val ctx = context
++        background = YueGlass.panel(ctx, p.toolbarBg, 22f, p.isDark, if (p.isDark) 0.80f else 0.88f)
++        playBtn.setImageDrawable(YueIcons.fill(ctx, YueIcons.PLAY, p.accent, 18f))
++        downloadBtn.setImageDrawable(YueIcons.stroke(ctx, YueIcons.DOWNLOAD, p.textPrimary, 20f))
++        countTv.setTextColor(p.textSecondary)
++    }
++
++    fun show(count: Int) {
++        countTv.text = if (count > 1) count.toString() else ""
++        countTv.visibility = if (count > 1) View.VISIBLE else View.GONE
++        if (visibility != View.VISIBLE) visibility = View.VISIBLE
++    }
++
++    fun hide() {
++        if (visibility != View.GONE) visibility = View.GONE
++    }
++
++    companion object {
++        fun defaultParams(context: Context): FrameLayout.LayoutParams =
++            FrameLayout.LayoutParams(
++                FrameLayout.LayoutParams.WRAP_CONTENT,
++                FrameLayout.LayoutParams.WRAP_CONTENT,
++                Gravity.END or Gravity.CENTER_VERTICAL
++            ).apply {
++                marginEnd = YueTheme.dp(context, 10f)
++                topMargin = YueTheme.dp(context, 96f)
++            }
++    }
++}
+diff --git a/android/app/src/main/java/vn/tp/yue/ui/YueSettingsActivity.kt b/android/app/src/main/java/vn/tp/yue/ui/YueSettingsActivity.kt
+index 110acc7..7a008ff 100644
+--- a/android/app/src/main/java/vn/tp/yue/ui/YueSettingsActivity.kt
++++ b/android/app/src/main/java/vn/tp/yue/ui/YueSettingsActivity.kt
+@@ -1800,7 +1800,9 @@ class YueSettingsActivity : Activity() {
+         val threadOpts = listOf(
+             1 to getString(R.string.download_threads_off),
+             4 to getString(R.string.download_threads_4),
+-            8 to getString(R.string.download_threads_8)
++            8 to getString(R.string.download_threads_8),
++            16 to getString(R.string.download_threads_16),
++            32 to getString(R.string.download_threads_32)
+         )
+         val curThreadIdx = threadOpts.indexOfFirst { it.first == curThreads }.let { if (it >= 0) it else 1 }
+         appendToCard(card, buildNavRow(
+diff --git a/android/app/src/main/res/values-vi/strings.xml b/android/app/src/main/res/values-vi/strings.xml
+index 21922e1..d10c242 100644
+--- a/android/app/src/main/res/values-vi/strings.xml
++++ b/android/app/src/main/res/values-vi/strings.xml
+@@ -63,6 +63,8 @@
+     <string name="download_threads_off">Tiêu chuẩn (1 luồng)</string>
+     <string name="download_threads_4">Nhanh (4 luồng — Khuyên dùng)</string>
+     <string name="download_threads_8">Tối đa (8 luồng)</string>
++    <string name="download_threads_16">Siêu tốc (16 luồng)</string>
++    <string name="download_threads_32">Cực đại (32 luồng, tự chia lại)</string>
+     <string name="download_prompt_title">Tải xuống tệp</string>
+     <string name="download_filename_hint">Tên tệp</string>
+     <string name="download_source_label">Nguồn: %1$s</string>
+diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml
+index e24c193..d254731 100644
+--- a/android/app/src/main/res/values/strings.xml
++++ b/android/app/src/main/res/values/strings.xml
+@@ -63,6 +63,8 @@
+     <string name="download_threads_off">Standard (1 connection)</string>
+     <string name="download_threads_4">Fast (4 connections — Recommended)</string>
+     <string name="download_threads_8">Max speed (8 connections)</string>
++    <string name="download_threads_16">Turbo (16 connections)</string>
++    <string name="download_threads_32">Extreme (32 connections, dynamic split)</string>
+     <string name="download_prompt_title">Download file</string>
+     <string name="download_filename_hint">File name</string>
+     <string name="download_source_label">Source: %1$s</string>
